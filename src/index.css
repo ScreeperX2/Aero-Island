@@ -1,0 +1,449 @@
+@import "tailwindcss";
+
+@property --value {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  --aero-opacity: 0.68;
+  --aero-blur: 28px;
+  --aero-saturate: 180%;
+
+  /* Default Theme: Liquid Glass (Gray-Dark) */
+  --glass-bg-rgb: 32, 34, 38;
+  --glass-bg: rgba(var(--glass-bg-rgb), var(--aero-opacity));
+  --glass-bg-deep: rgba(18, 20, 24, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.24);
+  --glass-refraction: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 26%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --glass-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --text-primary: #f5f7fa;
+  --text-secondary: rgba(226, 232, 240, 0.68);
+  --text-muted: rgba(203, 213, 225, 0.46);
+  --surface-subtle: rgba(255, 255, 255, 0.08);
+  --surface-hover: rgba(255, 255, 255, 0.14);
+  --accent-blue: #3b82f6;
+  --accent-green: #22c55e;
+  --accent-cyan: #38bdf8;
+  --accent-pink: #f472b6;
+  --aero-accent: #ff3e8e;
+  --slider-track: rgba(255, 255, 255, 0.2);
+  --slider-fill: rgba(255, 255, 255, 0.92);
+  --slider-thumb: #ffffff;
+  --ring-track: rgba(255, 255, 255, 0.14);
+  --dropzone-border: rgba(255, 255, 255, 0.26);
+  --settings-bg: rgba(22, 24, 29, 0.88);
+}
+
+[data-theme="liquid-glass"] {
+  --glass-bg-rgb: 32, 34, 38;
+  --aero-saturate: 180%;
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-strong: rgba(255, 255, 255, 0.24);
+  --glass-refraction: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.03) 26%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --glass-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --text-primary: #f5f7fa;
+  --text-secondary: rgba(226, 232, 240, 0.72);
+  --text-muted: rgba(203, 213, 225, 0.48);
+  --surface-subtle: rgba(255, 255, 255, 0.09);
+  --surface-hover: rgba(255, 255, 255, 0.15);
+  --slider-track: rgba(255, 255, 255, 0.2);
+  --slider-fill: rgba(255, 255, 255, 0.92);
+  --slider-thumb: #ffffff;
+  --ring-track: rgba(255, 255, 255, 0.15);
+  --dropzone-border: rgba(255, 255, 255, 0.26);
+  --settings-bg: rgba(22, 24, 29, 0.88);
+}
+
+[data-theme="frosted-white"] {
+  --glass-bg-rgb: 242, 244, 248;
+  --aero-saturate: 160%;
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-border-strong: rgba(255, 255, 255, 0.78);
+  --glass-refraction: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.18) 32%,
+    rgba(255, 255, 255, 0) 65%
+  );
+  --glass-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+  --text-primary: #18181b;
+  --text-secondary: rgba(24, 24, 27, 0.68);
+  --text-muted: rgba(24, 24, 27, 0.45);
+  --surface-subtle: rgba(15, 23, 42, 0.06);
+  --surface-hover: rgba(15, 23, 42, 0.12);
+  --slider-track: rgba(15, 23, 42, 0.16);
+  --slider-fill: #2563eb;
+  --slider-thumb: #18181b;
+  --ring-track: rgba(15, 23, 42, 0.12);
+  --dropzone-border: rgba(15, 23, 42, 0.22);
+  --settings-bg: rgba(244, 246, 250, 0.9);
+}
+
+[data-theme="obsidian-black"] {
+  --glass-bg-rgb: 6, 6, 8;
+  --aero-saturate: 140%;
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.2);
+  --glass-refraction: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.01) 24%,
+    rgba(255, 255, 255, 0) 55%
+  );
+  --glass-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.78),
+    0 3px 10px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.66);
+  --text-muted: rgba(255, 255, 255, 0.42);
+  --surface-subtle: rgba(255, 255, 255, 0.07);
+  --surface-hover: rgba(255, 255, 255, 0.14);
+  --slider-track: rgba(255, 255, 255, 0.16);
+  --slider-fill: rgba(255, 255, 255, 0.96);
+  --slider-thumb: #ffffff;
+  --ring-track: rgba(255, 255, 255, 0.14);
+  --dropzone-border: rgba(255, 255, 255, 0.2);
+  --settings-bg: rgba(9, 9, 12, 0.94);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: 'Segoe UI Variable Display', 'Segoe UI Variable', 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--text-primary);
+  user-select: none;
+}
+
+/* Signature AeroIsland frosted glass surface */
+.aero-glass {
+  position: relative;
+  background-color: rgba(var(--glass-bg-rgb), var(--aero-opacity));
+  background-image: var(--glass-refraction);
+  backdrop-filter: blur(var(--aero-blur)) saturate(var(--aero-saturate));
+  -webkit-backdrop-filter: blur(var(--aero-blur)) saturate(var(--aero-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--text-primary);
+  will-change: transform, width, height, border-radius;
+}
+
+.aero-glass-btn {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border);
+  transition:
+    background-color 150ms ease,
+    transform 120ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease;
+}
+
+.aero-glass-btn:hover {
+  background: color-mix(in srgb, var(--aero-accent) 18%, var(--surface-hover));
+  border-color: color-mix(in srgb, var(--aero-accent) 72%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--aero-accent) 28%, transparent);
+}
+
+.aero-glass-btn:active {
+  transform: scale(0.95);
+}
+
+/* Top-bar icon tab with crisp hover tinted to user's chosen glow palette */
+.aero-icon-tab {
+  background-color: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.aero-icon-tab:hover {
+  background-color: color-mix(in srgb, var(--aero-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--aero-accent) 55%, transparent);
+  color: var(--text-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--aero-accent) 26%, transparent);
+}
+
+.aero-icon-tab[data-active="true"] {
+  background-color: color-mix(in srgb, var(--aero-accent) 24%, var(--surface-hover));
+  border-color: color-mix(in srgb, var(--aero-accent) 68%, transparent);
+  color: var(--text-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--aero-accent) 30%, transparent);
+}
+
+/* Semantic <progress> progress ring (modern-web-guidance) */
+progress.progress-ring::-webkit-progress-bar,
+progress.progress-ring::-webkit-progress-value,
+progress.progress-ring::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+.progress-ring-wrapper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+progress.progress-ring {
+  --size: 26px;
+  --thickness: 3px;
+  --track-color: var(--ring-track);
+  --fill-color: var(--accent-blue);
+  --value: attr(value type(<number>));
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--fill-color) calc(var(--value) * 1%),
+    var(--track-color) 0
+  );
+  background-clip: border-area;
+  border: var(--thickness) solid transparent;
+  background-origin: border-box;
+  appearance: none;
+  transition: --value 0s ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.progress-ring {
+    transition-duration: 0.35s;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.progress-ring {
+    mask-image: radial-gradient(
+      transparent calc(50% - var(--thickness)),
+      black calc(50% - var(--thickness) + 0.5px)
+    );
+    border: 0;
+  }
+}
+
+.progress-ring-content {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 0;
+}
+
+/* Styled native range slider (modern-web-guidance) */
+input[type="range"].aero-slider {
+  --slider-track-size: 5px;
+  --slider-thumb-size: 14px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: var(--slider-track);
+  --slider-fill-color: var(--slider-fill);
+  --slider-thumb-color: var(--slider-thumb);
+  --slider-progress: 50%;
+
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].aero-slider::-webkit-slider-runnable-track {
+  height: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].aero-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  margin-top: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 0;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 120ms ease;
+}
+
+input[type="range"].aero-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+input[type="range"].aero-slider:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* Custom sleek scrollbar for settings */
+.aero-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.aero-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.aero-scroll::-webkit-scrollbar-thumb {
+  background: var(--surface-hover);
+  border-radius: 999px;
+}
+
+/* Waveform bars keyframe */
+@keyframes aero-wave {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.aero-wave-bar {
+  transform-origin: center;
+  animation: aero-wave 1.15s ease-in-out infinite;
+}
+
+.aero-wave-paused {
+  animation-play-state: paused;
+  transform: scaleY(0.26);
+}
+
+/* Smooth 60/120fps Flowing Neon Border Aura (GPU linear-gradient slide — zero mask pixelation) */
+@keyframes aero-glow-slide {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.aero-glow-frame {
+  position: relative;
+  border-radius: var(--glow-radius, 12px);
+  isolation: isolate;
+  --glow-duration: 9s;
+  --glow-intensity: 1;
+}
+
+.aero-glow-frame::before,
+.aero-glow-frame::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background-image: var(--glow-linear);
+  background-size: 320% 320%;
+  animation: aero-glow-slide var(--glow-duration) ease infinite;
+  transform: translateZ(0);
+  will-change: background-position;
+}
+
+/* Soft blurred outer aura halo matching the reference Hover Me! glow (stays strictly outside the card) */
+.aero-glow-frame::before {
+  inset: -4px;
+  border-radius: calc(var(--glow-radius, 12px) + 4px);
+  filter: blur(calc(9px * var(--glow-intensity)));
+  opacity: min(1, calc(0.82 * var(--glow-intensity)));
+  z-index: -2;
+  /* Cut out the interior so the aura NEVER washes behind translucent glass! */
+  padding: 6px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* Crisp anti-aliased 1.5px glowing border rim directly hugging the corners (interior masked out!) */
+.aero-glow-frame::after {
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: calc(var(--glow-radius, 12px) + 1px);
+  opacity: 0.96;
+  z-index: 2;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.aero-glow-static::before,
+.aero-glow-static::after {
+  animation: none;
+  background-position: 50% 50%;
+}
+
+.aero-glow-off::before,
+.aero-glow-off::after {
+  display: none;
+}
+
+/* Inner matte-black idle pill core matching the sleek softly rounded rectangle */
+.aero-gta-core {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--glow-radius, 12px);
+  background-color: #0b0c10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aero-glow-frame::before,
+  .aero-glow-frame::after {
+    animation: none;
+  }
+}

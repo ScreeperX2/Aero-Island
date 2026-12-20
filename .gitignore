@@ -1,0 +1,34 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Compiled Executables & Installers (attach to GitHub Releases instead)
+*.exe
+*.msi
+*.dll
+*.appimage
+*.dmg
+*.deb
+
+# Local Environment & Secrets
+.env
+.env.*
+*.local
+
+# Logs & OS Caches
+*.log
+npm-debug.log*
+Thumbs.db
+.DS_Store
+
+# User Settings & Local App Data
+settings.json
+scratchpad.txt
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
