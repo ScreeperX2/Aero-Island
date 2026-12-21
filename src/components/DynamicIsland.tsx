@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
   BatteryCharging,
   Bell,
   Bluetooth,
+  Calculator,
   Clock,
   Command as CommandIcon,
   Copy,
@@ -12,12 +13,15 @@ import {
   EyeOff,
   FileArchive,
   FileCode2,
+  FileCog,
   FileImage,
   FileText,
   Film,
   Folder,
   FolderOpen,
   Headphones,
+  ListMusic,
+  MessageCircle,
   Music,
   Pause,
   Play,
@@ -34,7 +38,6 @@ import {
   Upload,
   Volume2,
   VolumeX,
-  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -45,11 +48,12 @@ import type {
   BluetoothEvent,
   BrightnessState,
   ClipboardEntry,
+  ConverterInfo,
   HitRect,
   MediaState,
   MirroredNotification,
-  PickedColor,
   PrivacyState,
+  QuickReplyThread,
   ShareSession,
   ShelfFile,
   SystemStats,
@@ -58,27 +62,53 @@ import type {
 } from '../types';
 import { EMPTY_MEDIA } from '../types';
 import { api, safeListen } from '../lib/tauri';
+import { triggerMotionBlurPulse } from '../lib/motionBlur';
 import { ProgressRing } from './ProgressRing';
 import { Waveform } from './Waveform';
 import { GlassSlider } from './GlassSlider';
 import { AudioVisualizer } from './AudioVisualizer';
-import { ClipboardTab } from './ClipboardTab';
-import { SysMonitorTab } from './SysMonitorTab';
-import { ScratchpadTab } from './ScratchpadTab';
-import { CommandBarTab, UtilsTab } from './UtilsAndCommandsTab';
+import { CommandBarTab } from './UtilsAndCommandsTab';
 import { QrCodeSvg } from './QrCodeSvg';
-import { getGlowClassName, getGlowCssVars, IdleGlowPill } from './IdleGlowPill';
+import { getAccentColor, getGlowClassName, getGlowCssVars, IdleGlowPill } from './IdleGlowPill';
+import { NightSkyMeteors, PeekingCreeper } from './ThemeCharacter';
+
+// Lazy-load secondary heavy panels so idle WebView2 RAM stays as lean as possible
+const LazyPlaylistSidebar = React.lazy(() =>
+  import('./PlaylistSidebar').then((m) => ({ default: m.PlaylistSidebar })),
+);
+const LazyConverterTab = React.lazy(() =>
+  import('./ConverterTab').then((m) => ({ default: m.ConverterTab })),
+);
+const LazySysMonitorTab = React.lazy(() =>
+  import('./SysMonitorTab').then((m) => ({ default: m.SysMonitorTab })),
+);
+const LazyClipboardTab = React.lazy(() =>
+  import('./ClipboardTab').then((m) => ({ default: m.ClipboardTab })),
+);
+const LazyScratchpadTab = React.lazy(() =>
+  import('./ScratchpadTab').then((m) => ({ default: m.ScratchpadTab })),
+);
+const LazyKeypadCalculator = React.lazy(() =>
+  import('./KeypadCalculator').then((m) => ({ default: m.KeypadCalculator })),
+);
 
 interface DynamicIslandProps {
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
 }
 
-const SPRING_CONFIG = {
+const SPRING_EXPAND = {
   type: 'spring' as const,
-  stiffness: 420,
+  stiffness: 460,
   damping: 32,
-  mass: 0.9,
+  mass: 0.75,
+};
+
+const SPRING_COLLAPSE = {
+  type: 'spring' as const,
+  stiffness: 380,
+  damping: 36,
+  mass: 0.85,
 };
 
 function formatClock(date: Date, showSeconds: boolean): string {
@@ -117,6 +147,15 @@ function formatBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
+function weatherEmoji(code: number): string {
+  if (code === 0) return '☀️';
+  if (code <= 3) return '⛅';
+  if (code <= 48) return '🌫️';
+  if (code <= 67) return '🌧️';
+  if (code <= 77) return '❄️';
+  return '⛈️';
+}
+
 function renderShelfIcon(kind: ShelfFile['kind']) {
   const base = 'w-6.5 h-6.5';
   switch (kind) {
@@ -148,11 +187,12 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [activeTab, setActiveTab] = useState<ActiveTab>('media');
   const [fullscreenHidden, setFullscreenHidden] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
+  const [weatherText, setWeatherText] = useState<string | null>(null);
 
   // Dodge / Ctrl+Drag Horizontal Reposition
   const [altHeld, setAltHeld] = useState(false);
   const [manualDodge, setManualDodge] = useState(false);
-  const [slideSide, setSlideSide] = useState<number>(0); // 0, -180, +180
+  const [slideSide, setSlideSide] = useState<number>(0);
   const ctrlDragRef = useRef<{ startScreenX: number; startOffset: number } | null>(null);
   const lastRightClickRef = useRef<number>(0);
 
@@ -188,21 +228,21 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   });
   const [clipboardEntries, setClipboardEntries] = useState<ClipboardEntry[]>([]);
   const [notifications, setNotifications] = useState<MirroredNotification[]>([]);
+  const [recentReplies, setRecentReplies] = useState<QuickReplyThread[]>([]);
   const [replyDraft, setReplyDraft] = useState('');
   const [showReplyBox, setShowReplyBox] = useState(false);
   const [replyFeedback, setReplyFeedback] = useState<string | null>(null);
 
-  // Eyedropper & Command Bar states
-  const [lastColor, setLastColor] = useState<PickedColor | null>(null);
-  const [eyedropperRunning, setEyedropperRunning] = useState(false);
+  // Command Bar states
   const [micMuted, setMicMuted] = useState(false);
   const [dimmerActive, setDimmerActive] = useState(false);
 
-  // Dual Drop-Zone: File Shelf + Quick Share
+  // Triple Drop-Zone: Quick Share | File Shelf | Extension Converter
   const [shelfFiles, setShelfFiles] = useState<ShelfFile[]>([]);
   const [dragHover, setDragHover] = useState(false);
-  const [dragZone, setDragZone] = useState<'share' | 'shelf' | ''>('');
+  const [dragZone, setDragZone] = useState<'share' | 'shelf' | 'convert' | ''>('');
   const [shareSession, setShareSession] = useState<{ path: string; session: ShareSession } | null>(null);
+  const [converterInfo, setConverterInfo] = useState<ConverterInfo | null>(null);
 
   // Pomodoro / Timer
   const [timerMode, setTimerMode] = useState<'focus' | 'break'>('focus');
@@ -214,20 +254,70 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [popup, setPopup] = useState<TransientPopup | null>(null);
   const popupTimerRef = useRef<number | null>(null);
 
-  // Hit-region refs for true click-through
+  // Hit-region refs for true click-through + GPU shell ref for zero-re-render SVG motion blur
   const primaryRef = useRef<HTMLDivElement | null>(null);
   const secondaryRef = useRef<HTMLDivElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const lastDragStartRef = useRef<{ x: number; y: number; path: string } | null>(null);
+  const isFirstMountRef = useRef(true);
+
+  // Trigger subtle directional SVG motion blur ONLY during fast mid-flight transitions (zero React re-renders)
+  useEffect(() => {
+    if (isFirstMountRef.current) return;
+    if (!settings.fluidAnimations) return;
+    triggerMotionBlurPulse(
+      shellRef.current,
+      hovered ? 1.2 : 0.8,
+      hovered ? 0.25 : 0.2,
+      hovered ? 115 : 95,
+    );
+  }, [hovered, settings.fluidAnimations]);
+
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    if (!settings.fluidAnimations) return;
+    triggerMotionBlurPulse(
+      shellRef.current,
+      expanded ? 0.6 : 0.4,
+      expanded ? 1.2 : 0.8,
+      expanded ? 130 : 110,
+    );
+  }, [expanded, settings.fluidAnimations]);
+
+  // Adaptive album-art colors ONLY apply when whitelisted (Spotify/VLC/WMP)
+  const activeAdaptiveColors = settings.modules.media && media.available ? media.adaptiveColors : null;
 
   const spring = settings.fluidAnimations
-    ? SPRING_CONFIG
+    ? expanded
+      ? SPRING_EXPAND
+      : SPRING_COLLAPSE
     : { duration: 0.14, ease: 'easeOut' as const };
 
   const glowClass = getGlowClassName(settings);
-  const idleGlowVars = useMemo(() => getGlowCssVars(settings, 10), [settings]);
-  const pillGlowVars = useMemo(() => getGlowCssVars(settings, 14), [settings]);
-  const cardGlowVars = useMemo(() => getGlowCssVars(settings, 24), [settings]);
+  const idleGlowVars = useMemo(
+    () => getGlowCssVars(settings, 18, activeAdaptiveColors),
+    [settings, activeAdaptiveColors],
+  );
+  const pillGlowVars = useMemo(
+    () => getGlowCssVars(settings, 14, activeAdaptiveColors),
+    [settings, activeAdaptiveColors],
+  );
+  const cardGlowVars = useMemo(
+    () => getGlowCssVars(settings, 24, activeAdaptiveColors),
+    [settings, activeAdaptiveColors],
+  );
+
+  // Sync dynamic accent color to documentElement when adaptive colors change
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--aero-accent',
+      getAccentColor(settings, activeAdaptiveColors),
+    );
+  }, [settings, activeAdaptiveColors]);
 
   const showTransient = useCallback((next: TransientPopup, durationMs = 3200) => {
     if (popupTimerRef.current) {
@@ -241,6 +331,47 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     }, durationMs);
   }, []);
 
+  // Optional lightweight weather fetch via Open-Meteo (silently hidden when offline)
+  useEffect(() => {
+    if (!settings.livingIdleMode || !settings.showWeather) {
+      setWeatherText(null);
+      return;
+    }
+    let cancelled = false;
+    const fetchWeather = async () => {
+      if (!navigator.onLine) {
+        if (!cancelled) setWeatherText(null);
+        return;
+      }
+      try {
+        const ipResp = await fetch('https://get.geojs.io/v1/ip/geo.json');
+        if (!ipResp.ok) return;
+        const geo = await ipResp.json();
+        const lat = parseFloat(geo.latitude);
+        const lon = parseFloat(geo.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const wResp = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`,
+        );
+        if (!wResp.ok) return;
+        const w = await wResp.json();
+        const temp = Math.round(w?.current_weather?.temperature);
+        const code = Number(w?.current_weather?.weathercode ?? 0);
+        if (!cancelled && Number.isFinite(temp)) {
+          setWeatherText(`${weatherEmoji(code)} ${temp}°`);
+        }
+      } catch {
+        if (!cancelled) setWeatherText(null);
+      }
+    };
+    fetchWeather();
+    const id = window.setInterval(fetchWeather, 30 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [settings.livingIdleMode, settings.showWeather]);
+
   // Keep backend aware when CPU/RAM/GPU/Net tab or Audio Visualizer is active
   useEffect(() => {
     const monActive = expanded && activeTab === 'stats' && settings.modules.systemMonitor;
@@ -252,7 +383,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     api.setVisualizerActive(visActive).catch(() => {});
   }, [expanded, activeTab, mediaView, media.isPlaying]);
 
-  // Apply ghost pass-through to Win32 when Alt held (ghost mode) or manual dodge
+  // Apply ghost pass-through when Alt held (ghost mode) or manual dodge
   const isGhostDodging = (altHeld && settings.dodgeMode === 'ghost') || manualDodge;
   useEffect(() => {
     api.setDodgePassThrough(isGhostDodging).catch(() => {});
@@ -317,7 +448,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     return () => window.clearInterval(id);
   }, [media.isPlaying, media.available]);
 
-  // Live refs so event listeners attach ONCE without re-subscribing or re-running PowerShell on tab changes
   const settingsRef = useRef(settings);
   const activeTabRef = useRef(activeTab);
   useEffect(() => {
@@ -401,7 +531,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
       unlisteners.push(
         await safeListen<MirroredNotification>('notification-received', (notif) => {
           setNotifications((prev) => [notif, ...prev.slice(0, 14)]);
-          if (settingsRef.current.modules.notifications) {
+          if (notif.isWhatsapp && settingsRef.current.modules.whatsappQuickReply) {
+            showTransient({ kind: 'whatsapp', notification: notif }, 9000);
+          } else if (settingsRef.current.modules.notifications) {
             showTransient({ kind: 'notification', notification: notif }, 5200);
           }
         }),
@@ -414,7 +546,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
         }),
       );
       unlisteners.push(
-        await safeListen<'share' | 'shelf' | ''>('shelf-drag-zone', (zone) => {
+        await safeListen<'share' | 'shelf' | 'convert' | ''>('shelf-drag-zone', (zone) => {
           setDragZone(zone);
         }),
       );
@@ -422,6 +554,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
         await safeListen<{ path: string; session: ShareSession }>('quick-share-ready', (payload) => {
           setShareSession(payload);
           setActiveTab('shelf');
+          setExpanded(true);
+        }),
+      );
+      unlisteners.push(
+        await safeListen<ConverterInfo>('converter-open-request', (info) => {
+          setConverterInfo(info);
+          setActiveTab('converter');
           setExpanded(true);
         }),
       );
@@ -450,25 +589,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
         }),
       );
       unlisteners.push(
-        await safeListen<PickedColor>('eyedropper-color', (c) => {
-          setLastColor(c);
-          if (c.committed) {
-            setEyedropperRunning(false);
-            showTransient({ kind: 'color', color: c }, 3200);
-          } else {
-            setPopup({ kind: 'color', color: c });
-          }
-        }),
-      );
-      unlisteners.push(
-        await safeListen<boolean>('eyedropper-cancelled', () => {
-          setEyedropperRunning(false);
-          setPopup(null);
-        }),
-      );
-      unlisteners.push(
         await safeListen<TransientPopup>('preview-popup', (preview) => {
-          showTransient(preview, 3800);
+          showTransient(preview, 4500);
         }),
       );
     })();
@@ -494,7 +616,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
 
   useEffect(() => {
     syncHitRegions();
-    const id = window.setInterval(syncHitRegions, 140);
+    const id = window.setInterval(syncHitRegions, 160);
     window.addEventListener('resize', syncHitRegions);
     return () => {
       window.clearInterval(id);
@@ -514,7 +636,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     slideSide,
   ]);
 
-  // Escape collapses expanded card
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && expanded) setExpanded(false);
@@ -532,8 +653,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const hasActiveTimer = settings.modules.timer && (timerRunning || timerRemainingSec < timerTotalSec);
   const showSplitDual = !expanded && !popup && !dragHover && hasActiveMedia && hasActiveTimer;
 
-  // Smart Idle Glow Pill: whenever truly idle, show pure text-free matte-black glowing pill
-  const isIdle = !expanded && !hovered && !popup && !dragHover && !hasActiveMedia && !hasActiveTimer;
+  const hasWalker =
+    settings.livingIdleMode && (settings.theme === 'dr-doom' || settings.theme === 'minecraft');
+  const isIdle = !expanded && !popup && !dragHover && !hasActiveMedia && !hasActiveTimer;
   const shouldRazorLine =
     isIdle &&
     (settings.razorLineMode === 'always' ||
@@ -548,19 +670,29 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     setExpanded(true);
   };
 
-  const handleReplySubmit = (e: React.FormEvent) => {
+  const handleReplySubmit = (e: React.FormEvent, notif?: MirroredNotification) => {
     e.preventDefault();
-    if (!replyDraft.trim()) return;
-    api.copyTextToClipboard(replyDraft.trim()).catch(() => {
-      navigator.clipboard?.writeText(replyDraft.trim()).catch(() => {});
-    });
-    setReplyFeedback('Reply copied — paste in app');
+    const txt = replyDraft.trim();
+    if (!txt) return;
+    api.copyTextToClipboard(txt).catch(() => navigator.clipboard?.writeText(txt).catch(() => {}));
+    if (notif) {
+      setRecentReplies((prev) => [
+        {
+          id: notif.id,
+          sender: notif.title || notif.appName,
+          lastMessage: notif.body,
+          repliedText: txt,
+          timestamp: Math.floor(Date.now() / 1000),
+        },
+        ...prev.slice(0, 4),
+      ]);
+    }
+    setReplyFeedback(notif?.isWhatsapp ? 'Reply copied — open WhatsApp to send' : 'Reply copied');
     setReplyDraft('');
     setShowReplyBox(false);
-    window.setTimeout(() => setReplyFeedback(null), 2400);
+    window.setTimeout(() => setReplyFeedback(null), 2600);
   };
 
-  // Ctrl + Drag horizontal repositioning + file drag-out
   const handlePillPointerDown = (e: React.PointerEvent) => {
     if (e.ctrlKey && e.button === 0) {
       e.preventDefault();
@@ -615,20 +747,14 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
           <span
             title={`Mic in use: ${privacy.micApps.join(', ')}`}
             className="w-2 h-2 rounded-full"
-            style={{
-              backgroundColor: '#f97316',
-              boxShadow: '0 0 8px rgba(249,115,22,0.95)',
-            }}
+            style={{ backgroundColor: '#f97316', boxShadow: '0 0 8px rgba(249,115,22,0.95)' }}
           />
         )}
         {privacy.cameraActive && (
           <span
             title={`Camera in use: ${privacy.cameraApps.join(', ')}`}
             className="w-2 h-2 rounded-full"
-            style={{
-              backgroundColor: '#22c55e',
-              boxShadow: '0 0 8px rgba(34,197,94,0.95)',
-            }}
+            style={{ backgroundColor: '#22c55e', boxShadow: '0 0 8px rgba(34,197,94,0.95)' }}
           />
         )}
       </div>
@@ -636,28 +762,27 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   };
 
   return (
+    /* Top padding matches win32_window::GLOW_TOP_PADDING (48px) so wide feathered glow never clips! */
     <div
-      className="w-full h-full flex flex-col items-center pt-1 select-none pointer-events-none"
+      className={`w-full h-full flex flex-col items-center select-none pointer-events-none ${fullscreenHidden ? 'aero-paused' : ''}`}
+      style={{ paddingTop: 48 }}
       onPointerMove={handleGlobalPointerMove}
       onPointerUp={handleGlobalPointerUp}
     >
       <AnimatePresence mode="wait">
         {!fullscreenHidden && (
           <motion.div
+            ref={shellRef}
             key="island-root"
-            initial={{ opacity: 0, y: -18, scale: 0.92 }}
-            animate={{
-              opacity: isGhostDodging ? 0.22 : 1,
-              y: 0,
-              x: slideSide,
-              scale: 1,
-            }}
-            exit={{ opacity: 0, y: -20, scale: 0.9 }}
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: isGhostDodging ? 0.22 : 1, y: 0, x: slideSide, scale: 1 }}
+            exit={{ opacity: 0, y: -14, scale: 0.92 }}
             transition={spring}
-            className="flex flex-col items-center gap-2"
+            className="aero-gpu-layer flex flex-col items-center gap-2.5"
+            style={{ transformOrigin: 'top center' }}
             onContextMenu={handleContextMenuDodge}
           >
-            {/* DUAL DROP-ZONE OVERLAY (when dragging any file/folder onto the Island) */}
+            {/* TRIPLE DROP-ZONE OVERLAY: Quick Share | File Shelf | Extension Converter */}
             {dragHover ? (
               <motion.div
                 ref={primaryRef}
@@ -665,57 +790,34 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                 transition={spring}
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="pointer-events-auto flex items-stretch gap-3"
+                className="pointer-events-auto flex items-stretch gap-2.5"
               >
-                {/* Left Zone: Quick Share */}
-                <motion.div
-                  animate={{ scale: dragZone === 'share' ? 1.05 : 1 }}
-                  transition={spring}
-                  className="aero-glass w-[210px] rounded-[24px] p-4 flex flex-col items-center justify-center gap-2 text-center"
-                  style={{
-                    borderColor: dragZone === 'share' ? '#38bdf8' : 'var(--glass-border)',
-                    boxShadow:
-                      dragZone === 'share'
-                        ? '0 0 28px rgba(56,189,248,0.45), var(--glass-shadow)'
-                        : 'var(--glass-shadow)',
-                  }}
-                >
-                  <div className="w-10 h-10 rounded-2xl bg-sky-500/20 grid place-items-center">
-                    <QrCode className="w-5 h-5 text-sky-400" />
-                  </div>
-                  <div className="text-[13px] font-semibold">Quick Share</div>
-                  <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                    Drop left for instant Wi-Fi QR link & Windows Share
-                  </div>
-                </motion.div>
-
-                {/* Right Zone: File Shelf */}
-                <motion.div
-                  animate={{ scale: dragZone === 'shelf' ? 1.05 : 1 }}
-                  transition={spring}
-                  className="aero-glass w-[210px] rounded-[24px] p-4 flex flex-col items-center justify-center gap-2 text-center"
-                  style={{
-                    borderColor: dragZone === 'shelf' ? '#a78bfa' : 'var(--glass-border)',
-                    boxShadow:
-                      dragZone === 'shelf'
-                        ? '0 0 28px rgba(167,139,250,0.45), var(--glass-shadow)'
-                        : 'var(--glass-shadow)',
-                  }}
-                >
-                  <div className="w-10 h-10 rounded-2xl bg-violet-500/20 grid place-items-center">
-                    <Upload className="w-5 h-5 text-violet-400" />
-                  </div>
-                  <div className="text-[13px] font-semibold">File Shelf</div>
-                  <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                    Drop right to park files & drag them out anytime
-                  </div>
-                </motion.div>
+                <DropZoneCard
+                  active={dragZone === 'share'}
+                  color="#38bdf8"
+                  icon={<QrCode className="w-5 h-5 text-sky-400" />}
+                  title="Quick Share"
+                  desc="LAN QR & Windows Share"
+                />
+                <DropZoneCard
+                  active={dragZone === 'shelf'}
+                  color="#a78bfa"
+                  icon={<Upload className="w-5 h-5 text-violet-400" />}
+                  title="File Shelf"
+                  desc="Park & drag out later"
+                />
+                <DropZoneCard
+                  active={dragZone === 'convert'}
+                  color="#34d399"
+                  icon={<FileCog className="w-5 h-5 text-emerald-400" />}
+                  title="Converter"
+                  desc="Video, Audio, Image & Doc"
+                />
               </motion.div>
             ) : !expanded ? (
               <div className="flex items-center gap-2.5">
                 {showSplitDual ? (
                   <>
-                    {/* Left Dual Pill: Media */}
                     <motion.div
                       ref={primaryRef}
                       layout
@@ -727,11 +829,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                       style={pillGlowVars}
                     >
                       {media.artworkDataUrl ? (
-                        <img
-                          src={media.artworkDataUrl}
-                          alt="Album art"
-                          className="w-7 h-7 rounded-[9px] object-cover shadow-sm"
-                        />
+                        <img src={media.artworkDataUrl} alt="Album art" className="w-7 h-7 rounded-[9px] object-cover shadow-sm" />
                       ) : (
                         <div className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 grid place-items-center">
                           <Disc3 className="w-4 h-4 text-white" />
@@ -740,7 +838,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                       <Waveform playing={media.isPlaying} compact barCount={8} />
                     </motion.div>
 
-                    {/* Right Dual Pill: Pomodoro Timer + Privacy Dots */}
                     <motion.div
                       ref={secondaryRef}
                       layout
@@ -764,25 +861,120 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                     </motion.div>
                   </>
                 ) : shouldRazorLine ? (
-                  /* IDLE STATE: Pure matte-black glowing pill (#0b0c10), zero text/icons/timestamps */
-                  <motion.div
+                  /* IDLE STATE: Overlapping CSS Grid stack guarantees ZERO displacement or side-by-side jump on hover-in/out */
+                  <div
                     ref={primaryRef}
-                    layout
-                    transition={spring}
                     onPointerDown={handlePillPointerDown}
                     onMouseEnter={() => setHovered(true)}
                     onMouseLeave={() => setHovered(false)}
                     onClick={() => openCard('commands')}
-                    title="Hover or click to expand · Hold Alt to dodge · Ctrl+Drag to move"
-                    className="pointer-events-auto cursor-pointer flex items-center justify-center"
-                    style={{ padding: 4 }}
+                    title="Hover to peek · Click to expand · Hold Alt to dodge · Ctrl+Drag to move"
+                    className="aero-gpu-layer pointer-events-auto cursor-pointer grid place-items-center"
+                    style={{ padding: 4, transformOrigin: 'top center' }}
                   >
-                    <IdleGlowPill settings={settings} width={148} height={22} radius={10}>
-                      <PrivacyDots />
-                    </IdleGlowPill>
-                  </motion.div>
+                    <AnimatePresence initial={false}>
+                      {hovered ? (
+                        <motion.div
+                          key="hover-strip"
+                          initial={{ opacity: 0, scaleX: 0.9, scaleY: 0.92 }}
+                          animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
+                          exit={{ opacity: 0, scaleX: 0.92, scaleY: 0.94 }}
+                          transition={SPRING_EXPAND}
+                          className={`col-start-1 row-start-1 aero-glass aero-gpu-layer ${glowClass} flex items-center justify-center gap-2 rounded-[16px] px-3.5 h-[42px]`}
+                          style={{ ...pillGlowVars, transformOrigin: 'center center' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: 0.12, delay: 0.03, ease: 'easeOut' }}
+                            className="flex items-center gap-2"
+                          >
+                            <span className="text-[13.5px] font-semibold tabular-nums whitespace-nowrap mr-1">
+                              {formatClock(now, settings.showSeconds)}
+                            </span>
+                            {settings.modules.media && (
+                              <QuickIconBtn title="Media" onClick={() => openCard('media')}>
+                                <Music className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            {settings.modules.playlists && (
+                              <QuickIconBtn title="Playlists" onClick={() => openCard('playlists')}>
+                                <ListMusic className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            {settings.modules.timer && (
+                              <QuickIconBtn title="Focus Timer" onClick={() => openCard('timer')}>
+                                <Clock className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            {settings.modules.systemMonitor && (
+                              <QuickIconBtn title="System Monitor" onClick={() => openCard('stats')}>
+                                <Activity className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            {settings.modules.clipboard && (
+                              <QuickIconBtn title="Clipboard History" onClick={() => openCard('clipboard')}>
+                                <Copy className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            {settings.modules.utilities && (
+                              <QuickIconBtn title="Calculator" onClick={() => openCard('calc')}>
+                                <Calculator className="w-3.5 h-3.5" />
+                              </QuickIconBtn>
+                            )}
+                            <QuickIconBtn title="Command Bar (Alt+Space)" onClick={() => openCard('commands')}>
+                              <CommandIcon className="w-3.5 h-3.5" />
+                            </QuickIconBtn>
+                            <QuickIconBtn
+                              title="Pass-through Dodge (3.5s)"
+                              onClick={() => {
+                                setManualDodge(true);
+                                window.setTimeout(() => setManualDodge(false), 3500);
+                              }}
+                            >
+                              <EyeOff className="w-3.5 h-3.5" />
+                            </QuickIconBtn>
+                          </motion.div>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="idle-glow"
+                          initial={{ opacity: 0, scaleX: 1.04, scaleY: 0.95 }}
+                          animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
+                          exit={{ opacity: 0, scaleX: 1.04, scaleY: 0.95 }}
+                          transition={SPRING_COLLAPSE}
+                          className="col-start-1 row-start-1 aero-gpu-layer"
+                          style={{ transformOrigin: 'center center' }}
+                        >
+                          <IdleGlowPill
+                            settings={settings}
+                            adaptiveColors={activeAdaptiveColors}
+                            width={
+                              settings.livingIdleMode
+                                ? hasWalker
+                                  ? weatherText
+                                    ? 296
+                                    : 236
+                                  : weatherText
+                                    ? 248
+                                    : 184
+                                : 148
+                            }
+                            height={settings.livingIdleMode ? 38 : 22}
+                            radius={settings.livingIdleMode ? 19 : 11}
+                            showLivingContent={settings.livingIdleMode}
+                            clockText={formatClock(now, settings.showSeconds)}
+                            weatherText={weatherText}
+                          >
+                            <PrivacyDots />
+                          </IdleGlowPill>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 ) : (
-                  /* Single Compact Idle / Active / Hover-Peek Pill */
+                  /* Single Compact Active / Hover-Peek Pill */
                   <motion.div
                     ref={primaryRef}
                     layout
@@ -802,17 +994,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                       height: hovered ? 42 : 36,
                       paddingLeft: hovered ? 14 : 16,
                       paddingRight: hovered ? 14 : 16,
-                      gap: hovered ? 10 : 10,
+                      gap: 10,
                     }}
                   >
                     {hasActiveMedia ? (
                       <>
                         {media.artworkDataUrl ? (
-                          <img
-                            src={media.artworkDataUrl}
-                            alt=""
-                            className="w-5.5 h-5.5 rounded-md object-cover shrink-0"
-                          />
+                          <img src={media.artworkDataUrl} alt="" className="w-5.5 h-5.5 rounded-md object-cover shrink-0" />
                         ) : (
                           <div className="w-5.5 h-5.5 rounded-md bg-gradient-to-br from-indigo-500 to-pink-500 grid place-items-center shrink-0">
                             <Music className="w-3 h-3 text-white" />
@@ -846,11 +1034,11 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{
-                            backgroundColor: battery.isCharging && battery.hasBattery ? '#22c55e' : '#3b82f6',
+                            backgroundColor: battery.isCharging && battery.hasBattery ? '#22c55e' : 'var(--aero-accent)',
                             boxShadow:
                               battery.isCharging && battery.hasBattery
-                                ? '0 0 10px rgba(34, 197, 94, 0.9), 0 0 3px #86efac'
-                                : '0 0 10px rgba(59, 130, 246, 0.95), 0 0 3px #93c5fd',
+                                ? '0 0 10px rgba(34, 197, 94, 0.9)'
+                                : '0 0 10px var(--aero-accent)',
                           }}
                         />
                         <PrivacyDots />
@@ -864,7 +1052,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                           initial={{ opacity: 0, width: 0 }}
                           animate={{ opacity: 1, width: 'auto' }}
                           exit={{ opacity: 0, width: 0 }}
-                          transition={{ duration: 0.16 }}
+                          transition={{ duration: 0.15 }}
                           className="flex items-center gap-1 pl-2 ml-1 overflow-hidden"
                           style={{ borderLeft: '1px solid var(--glass-border)' }}
                           onClick={(e) => e.stopPropagation()}
@@ -872,6 +1060,11 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                           {settings.modules.media && (
                             <QuickIconBtn title="Media" onClick={() => openCard('media')}>
                               <Music className="w-3.5 h-3.5" />
+                            </QuickIconBtn>
+                          )}
+                          {settings.modules.playlists && (
+                            <QuickIconBtn title="Playlists" onClick={() => openCard('playlists')}>
+                              <ListMusic className="w-3.5 h-3.5" />
                             </QuickIconBtn>
                           )}
                           {settings.modules.timer && (
@@ -890,8 +1083,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                             </QuickIconBtn>
                           )}
                           {settings.modules.utilities && (
-                            <QuickIconBtn title="Tools (Color & Math)" onClick={() => openCard('utils')}>
-                              <Wrench className="w-3.5 h-3.5" />
+                            <QuickIconBtn title="Calculator" onClick={() => openCard('calc')}>
+                              <Calculator className="w-3.5 h-3.5" />
                             </QuickIconBtn>
                           )}
                           <QuickIconBtn title="Command Bar (Alt+Space)" onClick={() => openCard('commands')}>
@@ -914,569 +1107,479 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
               </div>
             ) : (
               /* EXPANDED INTERACTIVE CARD */
-              <motion.div
-                ref={primaryRef}
-                layout
-                transition={spring}
-                initial={{ opacity: 0.9, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                className={`aero-glass ${glowClass} pointer-events-auto w-[436px] rounded-[24px] p-4 flex flex-col gap-3`}
-                style={cardGlowVars}
-              >
-                {/* Header Icon Navigation Bar */}
-                <div className="flex items-center justify-between gap-2">
-                  <div
-                    className="flex items-center gap-0.5 p-0.5 rounded-full overflow-x-auto"
-                    style={{
-                      background: 'var(--surface-subtle)',
-                      border: '1px solid var(--glass-border)',
-                    }}
-                    onPointerDown={handlePillPointerDown}
-                  >
-                    {settings.modules.media && (
-                      <IconTab active={activeTab === 'media'} onClick={() => setActiveTab('media')} title="Media">
-                        <Music className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.timer && (
-                      <IconTab active={activeTab === 'timer'} onClick={() => setActiveTab('timer')} title="Focus Timer">
-                        <Clock className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.fileShelf && (
-                      <IconTab active={activeTab === 'shelf'} onClick={() => setActiveTab('shelf')} title="File Shelf & Quick Share">
-                        <FolderOpen className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.systemMonitor && (
-                      <IconTab active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} title="System Monitor">
-                        <Activity className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.clipboard && (
-                      <IconTab active={activeTab === 'clipboard'} onClick={() => setActiveTab('clipboard')} title="Clipboard History">
-                        <Copy className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.scratchpad && (
-                      <IconTab active={activeTab === 'notes'} onClick={() => setActiveTab('notes')} title="Scratchpad">
-                        <StickyNote className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.utilities && (
-                      <IconTab active={activeTab === 'utils'} onClick={() => setActiveTab('utils')} title="Eyedropper & Math">
-                        <Wrench className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    {settings.modules.notifications && (
-                      <IconTab active={activeTab === 'notification'} onClick={() => setActiveTab('notification')} title="Alerts">
-                        <Bell className="w-3.5 h-3.5" />
-                      </IconTab>
-                    )}
-                    <IconTab active={activeTab === 'commands'} onClick={() => setActiveTab('commands')} title="Quick Actions">
-                      <CommandIcon className="w-3.5 h-3.5" />
-                    </IconTab>
+              <div className="relative">
+                {/* Minecraft Peeking Creeper beside the expanded panel */}
+                {settings.theme === 'minecraft' && (
+                  <div className="hidden sm:block absolute -right-[38px] bottom-5 z-0 pointer-events-none">
+                    <PeekingCreeper />
                   </div>
+                )}
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <PrivacyDots />
-                    <QuickIconBtn title="Open Settings" onClick={() => api.openSettingsWindow()}>
-                      <Settings className="w-3.5 h-3.5" />
-                    </QuickIconBtn>
-                    <QuickIconBtn title="Collapse (Esc)" onClick={() => setExpanded(false)}>
-                      <X className="w-3.5 h-3.5" />
-                    </QuickIconBtn>
-                  </div>
-                </div>
-
-                {/* Tab Body */}
-                <AnimatePresence mode="wait">
-                  {activeTab === 'media' && (
-                    <motion.div
-                      key="tab-media"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                      className="flex flex-col gap-3"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        {media.artworkDataUrl ? (
-                          <img
-                            src={media.artworkDataUrl}
-                            alt="Album artwork"
-                            className="w-[66px] h-[66px] rounded-[16px] object-cover shadow-lg shrink-0"
-                            style={{ border: '1px solid var(--glass-border)' }}
-                          />
-                        ) : (
-                          <div className="w-[66px] h-[66px] rounded-[16px] bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 grid place-items-center shadow-lg shrink-0">
-                            <Disc3 className="w-8 h-8 text-white/90" />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-[15px] font-semibold leading-tight truncate">
-                                {media.available ? media.title || 'Unknown Track' : 'Nothing Playing'}
-                              </div>
-                              <div
-                                className="text-[12px] truncate mt-0.5"
-                                style={{ color: 'var(--text-secondary)' }}
-                              >
-                                {media.available
-                                  ? media.artist || media.appId || 'Windows Media'
-                                  : 'Play music in Spotify, YouTube, or VLC'}
-                              </div>
-                            </div>
-                            {/* Waveform / Live Visualizer / Lyrics Toggle */}
-                            <div
-                              className="flex items-center gap-0.5 p-0.5 rounded-full shrink-0"
-                              style={{ background: 'var(--surface-subtle)' }}
-                            >
-                              {(['waveform', 'visualizer', 'lyrics'] as const).map((m) => (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => setMediaView(m)}
-                                  className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold capitalize cursor-pointer transition-colors"
-                                  style={{
-                                    background: mediaView === m ? 'var(--surface-hover)' : 'transparent',
-                                    color: mediaView === m ? 'var(--text-primary)' : 'var(--text-muted)',
-                                  }}
-                                >
-                                  {m === 'waveform' ? 'Wave' : m === 'visualizer' ? 'Viz' : 'Lyrics'}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {mediaView === 'waveform' ? (
-                            <Waveform playing={media.isPlaying} gradient barCount={22} className="justify-start" />
-                          ) : (
-                            <AudioVisualizer playing={media.isPlaying} mode={mediaView} media={media} />
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <GlassSlider
-                          label="Playback position"
-                          min={0}
-                          max={Math.max(1000, media.durationMs || 1000)}
-                          value={displayPosMs}
-                          onChange={(val) => setScrubOverrideMs(val)}
-                          onCommit={(val) => {
-                            setScrubOverrideMs(null);
-                            if (media.canSeek) {
-                              api.mediaSeek(Math.round(val)).catch(() => {});
-                              setMedia((prev) => ({ ...prev, positionMs: Math.round(val) }));
-                            }
-                          }}
-                        />
-                        <div
-                          className="flex items-center justify-between text-[11px] tabular-nums -mt-1"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <span>{formatDuration(displayPosMs)}</span>
-                          <span>-{formatDuration(remainingMs)}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-center gap-5 pt-0.5">
-                        <button
-                          type="button"
-                          aria-label="Previous track"
-                          onClick={() => api.mediaPrevious().catch(() => {})}
-                          className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
-                        >
-                          <SkipBack className="w-4.5 h-4.5" fill="currentColor" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={media.isPlaying ? 'Pause' : 'Play'}
-                          onClick={() => {
-                            api.mediaTogglePlayPause().catch(() => {});
-                            setMedia((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
-                          }}
-                          className="w-11 h-11 rounded-full grid place-items-center cursor-pointer transition-transform active:scale-95 shadow-lg"
-                          style={{
-                            backgroundColor: 'var(--text-primary)',
-                            color: settings.theme === 'frosted-white' ? '#ffffff' : '#09090b',
-                          }}
-                        >
-                          {media.isPlaying ? (
-                            <Pause className="w-5 h-5" fill="currentColor" />
-                          ) : (
-                            <Play className="w-5 h-5 ml-0.5" fill="currentColor" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Next track"
-                          onClick={() => api.mediaNext().catch(() => {})}
-                          className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
-                        >
-                          <SkipForward className="w-4.5 h-4.5" fill="currentColor" />
-                        </button>
-                      </div>
-                    </motion.div>
+                <motion.div
+                  ref={primaryRef}
+                  transition={spring}
+                  initial={{ opacity: 0.2, scaleX: 0.88, scaleY: 0.72, y: -8 }}
+                  animate={{ opacity: 1, scaleX: 1, scaleY: 1, y: 0 }}
+                  exit={{ opacity: 0, scaleX: 0.9, scaleY: 0.78, y: -6 }}
+                  className={`aero-glass aero-gpu-layer ${glowClass} pointer-events-auto w-[452px] rounded-[24px] p-4 flex flex-col gap-3 relative z-10`}
+                  style={{ ...cardGlowVars, transformOrigin: 'top center' }}
+                >
+                  {/* Single lightweight feathered outer bloom on Expanded Card */}
+                  {settings.idleGlowEnabled && settings.idleGlowSpeed !== 'static' && (
+                    <span className="aero-bloom-layer" aria-hidden="true" />
                   )}
+                  {settings.theme === 'night-sky' && <NightSkyMeteors />}
 
-                  {activeTab === 'timer' && (
-                    <motion.div
-                      key="tab-timer"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                      className="flex items-center justify-between gap-4 py-1"
+                  {/* Header Icon Navigation Bar */}
+                  <div className="flex items-center justify-between gap-2 relative z-10">
+                    <div
+                      className="flex items-center gap-0.5 p-0.5 rounded-full overflow-x-auto"
+                      style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
+                      onPointerDown={handlePillPointerDown}
                     >
-                      <button
-                        type="button"
-                        aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-                        onClick={() => setTimerRunning((r) => !r)}
-                        className="cursor-pointer transition-transform active:scale-95"
-                      >
-                        <ProgressRing
-                          value={timerProgressPct}
-                          size={76}
-                          thickness={7}
-                          color={timerMode === 'focus' ? '#3b82f6' : '#22c55e'}
-                          glowColor={
-                            timerRunning
-                              ? timerMode === 'focus'
-                                ? 'rgba(59,130,246,0.45)'
-                                : 'rgba(34,197,94,0.45)'
-                              : undefined
-                          }
-                          label="Pomodoro session progress"
-                        >
-                          <div
-                            className="w-10 h-10 rounded-full grid place-items-center"
-                            style={{ background: 'var(--surface-subtle)' }}
-                          >
-                            {timerRunning ? (
-                              <Pause className="w-5 h-5" fill="currentColor" />
-                            ) : (
-                              <Play className="w-5 h-5 ml-0.5" fill="currentColor" />
-                            )}
-                          </div>
-                        </ProgressRing>
-                      </button>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                          {timerMode === 'focus' ? 'Focus Session:' : 'Break Time:'}
-                        </div>
-                        <div className="text-[28px] font-bold tabular-nums leading-tight tracking-tight">
-                          {formatTimer(timerRemainingSec)}
-                        </div>
-                        <div className="flex items-center gap-2 mt-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextMode = timerMode === 'focus' ? 'break' : 'focus';
-                              setTimerMode(nextMode);
-                              setTimerRunning(false);
-                              const total =
-                                (nextMode === 'focus'
-                                  ? settings.pomodoroMinutes
-                                  : settings.breakMinutes) * 60;
-                              setTimerTotalSec(total);
-                              setTimerRemainingSec(total);
-                            }}
-                            className="aero-glass-btn px-3 py-1 rounded-full text-[11.5px] font-medium cursor-pointer"
-                          >
-                            {timerMode === 'focus' ? 'Take a Break' : 'Start Focus'}
-                          </button>
-                          <button
-                            type="button"
-                            title="Reset timer"
-                            onClick={() => {
-                              setTimerRunning(false);
-                              const total =
-                                (timerMode === 'focus'
-                                  ? settings.pomodoroMinutes
-                                  : settings.breakMinutes) * 60;
-                              setTimerTotalSec(total);
-                              setTimerRemainingSec(total);
-                            }}
-                            className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'shelf' && (
-                    <motion.div
-                      key="tab-shelf"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                      className="flex flex-col gap-2"
-                    >
-                      {shareSession ? (
-                        <div
-                          className="rounded-[18px] p-3 flex items-center gap-3.5"
-                          style={{ background: 'var(--surface-subtle)', border: '1px solid rgba(56,189,248,0.4)' }}
-                        >
-                          <QrCodeSvg value={shareSession.session.url} size={96} />
-                          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                            <div className="text-[12.5px] font-semibold flex items-center gap-1.5">
-                              <Share2 className="w-3.5 h-3.5 text-sky-400" />
-                              Scan to Download on Phone
-                            </div>
-                            <div className="text-[11.5px] truncate font-medium">
-                              {shareSession.session.fileName} · {formatBytes(shareSession.session.fileSize)}
-                            </div>
-                            <div className="text-[10px] truncate opacity-60 font-mono">
-                              {shareSession.session.url}
-                            </div>
-                            <div className="flex items-center gap-1.5 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => api.quickShareWindows(shareSession.path).catch(() => {})}
-                                className="aero-glass-btn px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
-                              >
-                                Windows Share
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  api.stopQuickShare().catch(() => {});
-                                  setShareSession(null);
-                                }}
-                                className="aero-glass-btn px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
-                              >
-                                Done
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          className="rounded-[18px] p-3"
-                          style={{
-                            border: '1.5px dashed var(--dropzone-border)',
-                            background: 'var(--surface-subtle)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-[12px] font-semibold flex items-center gap-1.5">
-                              <Upload className="w-3.5 h-3.5 text-blue-400" />
-                              File Shelf (drag left to Share, right to Shelf)
-                            </span>
-                            {shelfFiles.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => api.clearShelfFiles().catch(() => {})}
-                                className="text-[11px] flex items-center gap-1 opacity-70 hover:opacity-100 cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" /> Clear
-                              </button>
-                            )}
-                          </div>
-
-                          {shelfFiles.length === 0 ? (
-                            <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                              Drag files onto the Island to split into <strong>Quick Share (QR)</strong> &{' '}
-                              <strong>File Shelf</strong>.
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-3 gap-2 max-h-[140px] overflow-y-auto aero-scroll">
-                              {shelfFiles.map((file) => (
-                                <div
-                                  key={file.id}
-                                  onPointerDown={(e) => {
-                                    if (e.button === 0) {
-                                      lastDragStartRef.current = { x: e.clientX, y: e.clientY, path: file.path };
-                                    }
-                                  }}
-                                  onDoubleClick={() => api.openShelfFile(file.path).catch(() => {})}
-                                  title={`${file.name} — Drag out, double-click open`}
-                                  className="group relative flex flex-col items-center gap-1 p-2 rounded-xl cursor-grab active:cursor-grabbing"
-                                  style={{ background: 'var(--surface-subtle)' }}
-                                >
-                                  <button
-                                    type="button"
-                                    title="Remove"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      api.removeShelfFile(file.id).catch(() => {});
-                                    }}
-                                    className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 w-4 h-4 rounded-full bg-black/60 text-white grid place-items-center cursor-pointer"
-                                  >
-                                    <X className="w-2.5 h-2.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title="Share via Wi-Fi QR"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      api
-                                        .quickShareLanQr(file.path)
-                                        .then((session) => setShareSession({ path: file.path, session }))
-                                        .catch(() => api.quickShareWindows(file.path).catch(() => {}));
-                                    }}
-                                    className="absolute top-1 left-1 opacity-0 group-hover:opacity-100 w-4 h-4 rounded-full bg-sky-600/90 text-white grid place-items-center cursor-pointer"
-                                  >
-                                    <QrCode className="w-2.5 h-2.5" />
-                                  </button>
-                                  {renderShelfIcon(file.kind)}
-                                  <span className="text-[10.5px] font-medium truncate max-w-full">
-                                    {file.name}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                      {settings.modules.media && (
+                        <IconTab active={activeTab === 'media'} onClick={() => setActiveTab('media')} title="Media">
+                          <Music className="w-3.5 h-3.5" />
+                        </IconTab>
                       )}
-                    </motion.div>
-                  )}
+                      {settings.modules.playlists && (
+                        <IconTab active={activeTab === 'playlists'} onClick={() => setActiveTab('playlists')} title="Playlists">
+                          <ListMusic className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.timer && (
+                        <IconTab active={activeTab === 'timer'} onClick={() => setActiveTab('timer')} title="Focus Timer">
+                          <Clock className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.fileShelf && (
+                        <IconTab active={activeTab === 'shelf'} onClick={() => setActiveTab('shelf')} title="File Shelf & Quick Share">
+                          <FolderOpen className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.fileShelf && (
+                        <IconTab active={activeTab === 'converter'} onClick={() => setActiveTab('converter')} title="Extension Converter">
+                          <FileCog className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.systemMonitor && (
+                        <IconTab active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} title="System Monitor">
+                          <Activity className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.clipboard && (
+                        <IconTab active={activeTab === 'clipboard'} onClick={() => setActiveTab('clipboard')} title="Clipboard History">
+                          <Copy className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.scratchpad && (
+                        <IconTab active={activeTab === 'notes'} onClick={() => setActiveTab('notes')} title="Scratchpad">
+                          <StickyNote className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.utilities && (
+                        <IconTab active={activeTab === 'calc'} onClick={() => setActiveTab('calc')} title="Keypad Calculator">
+                          <Calculator className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      {settings.modules.notifications && (
+                        <IconTab active={activeTab === 'notification'} onClick={() => setActiveTab('notification')} title="Alerts & WhatsApp">
+                          <Bell className="w-3.5 h-3.5" />
+                        </IconTab>
+                      )}
+                      <IconTab active={activeTab === 'commands'} onClick={() => setActiveTab('commands')} title="Quick Actions">
+                        <CommandIcon className="w-3.5 h-3.5" />
+                      </IconTab>
+                    </div>
 
-                  {activeTab === 'stats' && (
-                    <motion.div
-                      key="tab-stats"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                    >
-                      <SysMonitorTab stats={stats} />
-                    </motion.div>
-                  )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <PrivacyDots />
+                      <QuickIconBtn title="Open Settings" onClick={() => api.openSettingsWindow()}>
+                        <Settings className="w-3.5 h-3.5" />
+                      </QuickIconBtn>
+                      <QuickIconBtn title="Collapse (Esc)" onClick={() => setExpanded(false)}>
+                        <X className="w-3.5 h-3.5" />
+                      </QuickIconBtn>
+                    </div>
+                  </div>
 
-                  {activeTab === 'clipboard' && (
-                    <motion.div
-                      key="tab-clip"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                    >
-                      <ClipboardTab entries={clipboardEntries} onChange={setClipboardEntries} />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'notes' && (
-                    <motion.div
-                      key="tab-notes"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                    >
-                      <ScratchpadTab />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'utils' && (
-                    <motion.div
-                      key="tab-utils"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                    >
-                      <UtilsTab
-                        lastColor={lastColor}
-                        onStartEyedropper={() => {
-                          setEyedropperRunning(true);
-                          setExpanded(false);
-                          api.startColorEyedropper().catch(() => setEyedropperRunning(false));
-                        }}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'commands' && (
-                    <motion.div
-                      key="tab-commands"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                    >
-                      <CommandBarTab
-                        settings={settings}
-                        micMuted={micMuted}
-                        dimmerActive={dimmerActive}
-                        onToggleMic={() => {
-                          api.toggleMicMute().then(setMicMuted).catch(() => {});
-                        }}
-                        onToggleDimmer={() => {
-                          const next = !dimmerActive;
-                          setDimmerActive(next);
-                          api.setBrightness(next ? 25 : 75).catch(() => {});
-                        }}
-                        onUpdateSettings={onUpdateSettings}
-                        onClose={() => setExpanded(false)}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === 'notification' && (
-                    <motion.div
-                      key="tab-notif"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16 }}
-                      className="flex flex-col gap-2 max-h-[180px] overflow-y-auto aero-scroll"
-                    >
-                      {notifications.length === 0 ? (
-                        <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                          No recent notifications. Incoming Windows toast notifications will mirror here automatically.
-                        </div>
-                      ) : (
-                        notifications.map((n) => (
-                          <div
-                            key={n.id}
-                            className="p-2.5 rounded-2xl flex items-start gap-2.5"
-                            style={{ background: 'var(--surface-subtle)' }}
+                  {/* Tab Body */}
+                  <div className="relative z-10">
+                    <Suspense fallback={<div className="py-6 text-center text-[11px] opacity-50">Loading…</div>}>
+                      <AnimatePresence mode="wait">
+                        {activeTab === 'media' && (
+                          <motion.div
+                            key="tab-media"
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={{ duration: 0.16 }}
+                            className="flex flex-col gap-3"
                           >
-                            <div className="w-8 h-8 rounded-xl bg-indigo-500/85 grid place-items-center text-[11px] font-bold text-white shrink-0">
-                              {(n.appName || 'W').slice(0, 2).toUpperCase()}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[12.5px] font-semibold truncate">
-                                  {n.title || n.appName}
-                                </span>
-                                <span className="text-[10.5px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-                                  {formatRelative(n.timestamp)}
-                                </span>
+                            <div className="flex items-center gap-3.5">
+                              {media.artworkDataUrl ? (
+                                <img
+                                  src={media.artworkDataUrl}
+                                  alt="Album artwork"
+                                  className="w-[66px] h-[66px] rounded-[16px] object-cover shadow-lg shrink-0"
+                                  style={{ border: '1px solid var(--glass-border)' }}
+                                />
+                              ) : (
+                                <div className="w-[66px] h-[66px] rounded-[16px] bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 grid place-items-center shadow-lg shrink-0">
+                                  <Disc3 className="w-8 h-8 text-white/90" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-[15px] font-semibold leading-tight truncate">
+                                      {media.available ? media.title || 'Unknown Track' : 'Nothing Playing'}
+                                    </div>
+                                    <div className="text-[12px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                                      {media.available
+                                        ? media.artist || media.appId || 'Windows Media'
+                                        : 'Play music in Spotify, YouTube, or VLC'}
+                                    </div>
+                                  </div>
+                                  <div
+                                    className="flex items-center gap-0.5 p-0.5 rounded-full shrink-0"
+                                    style={{ background: 'var(--surface-subtle)' }}
+                                  >
+                                    {(['waveform', 'visualizer', 'lyrics'] as const).map((m) => (
+                                      <button
+                                        key={m}
+                                        type="button"
+                                        onClick={() => setMediaView(m)}
+                                        className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold capitalize cursor-pointer transition-colors"
+                                        style={{
+                                          background: mediaView === m ? 'var(--surface-hover)' : 'transparent',
+                                          color: mediaView === m ? 'var(--text-primary)' : 'var(--text-muted)',
+                                        }}
+                                      >
+                                        {m === 'waveform' ? 'Wave' : m === 'visualizer' ? 'Viz' : 'Lyrics'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {mediaView === 'waveform' ? (
+                                  <Waveform playing={media.isPlaying} gradient barCount={22} className="justify-start" />
+                                ) : (
+                                  <AudioVisualizer playing={media.isPlaying} mode={mediaView} media={media} />
+                                )}
                               </div>
-                              <div className="text-[12px] leading-snug line-clamp-2 mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                                {n.body}
+                            </div>
+
+                            <div className="flex flex-col gap-1">
+                              <GlassSlider
+                                label="Playback position"
+                                min={0}
+                                max={Math.max(1000, media.durationMs || 1000)}
+                                value={displayPosMs}
+                                onChange={(val) => setScrubOverrideMs(val)}
+                                onCommit={(val) => {
+                                  setScrubOverrideMs(null);
+                                  if (media.canSeek) {
+                                    api.mediaSeek(Math.round(val)).catch(() => {});
+                                    setMedia((prev) => ({ ...prev, positionMs: Math.round(val) }));
+                                  }
+                                }}
+                              />
+                              <div className="flex items-center justify-between text-[11px] tabular-nums -mt-1" style={{ color: 'var(--text-muted)' }}>
+                                <span>{formatDuration(displayPosMs)}</span>
+                                <span>-{formatDuration(remainingMs)}</span>
                               </div>
                             </div>
+
+                            <div className="flex items-center justify-center gap-5 pt-0.5">
+                              <button
+                                type="button"
+                                aria-label="Previous track"
+                                onClick={() => api.mediaPrevious().catch(() => {})}
+                                className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
+                              >
+                                <SkipBack className="w-4.5 h-4.5" fill="currentColor" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={media.isPlaying ? 'Pause' : 'Play'}
+                                onClick={() => {
+                                  api.mediaTogglePlayPause().catch(() => {});
+                                  setMedia((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+                                }}
+                                className="w-11 h-11 rounded-full grid place-items-center cursor-pointer transition-transform active:scale-95 shadow-lg"
+                                style={{
+                                  backgroundColor: 'var(--text-primary)',
+                                  color: settings.theme === 'frosted-white' ? '#ffffff' : '#09090b',
+                                }}
+                              >
+                                {media.isPlaying ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Next track"
+                                onClick={() => api.mediaNext().catch(() => {})}
+                                className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
+                              >
+                                <SkipForward className="w-4.5 h-4.5" fill="currentColor" />
+                              </button>
+                            </div>
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'playlists' && (
+                          <motion.div key="tab-pl" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazyPlaylistSidebar />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'timer' && (
+                          <motion.div key="tab-timer" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="flex items-center justify-between gap-4 py-1">
                             <button
                               type="button"
-                              title="Dismiss"
-                              onClick={() => {
-                                setNotifications((prev) => prev.filter((item) => item.id !== n.id));
-                                api.dismissNotification(n.id).catch(() => {});
-                              }}
-                              className="aero-glass-btn w-6 h-6 rounded-full grid place-items-center shrink-0 cursor-pointer"
+                              aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
+                              onClick={() => setTimerRunning((r) => !r)}
+                              className="cursor-pointer transition-transform active:scale-95"
                             >
-                              <X className="w-3 h-3" />
+                              <ProgressRing
+                                value={timerProgressPct}
+                                size={76}
+                                thickness={7}
+                                color={timerMode === 'focus' ? 'var(--aero-accent)' : '#22c55e'}
+                                label="Pomodoro session progress"
+                              >
+                                <div className="w-10 h-10 rounded-full grid place-items-center" style={{ background: 'var(--surface-subtle)' }}>
+                                  {timerRunning ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
+                                </div>
+                              </ProgressRing>
                             </button>
-                          </div>
-                        ))
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                {timerMode === 'focus' ? 'Focus Session:' : 'Break Time:'}
+                              </div>
+                              <div className="text-[28px] font-bold tabular-nums leading-tight tracking-tight">
+                                {formatTimer(timerRemainingSec)}
+                              </div>
+                              <div className="flex items-center gap-2 mt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextMode = timerMode === 'focus' ? 'break' : 'focus';
+                                    setTimerMode(nextMode);
+                                    setTimerRunning(false);
+                                    const total = (nextMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
+                                    setTimerTotalSec(total);
+                                    setTimerRemainingSec(total);
+                                  }}
+                                  className="aero-glass-btn px-3 py-1 rounded-full text-[11.5px] font-medium cursor-pointer"
+                                >
+                                  {timerMode === 'focus' ? 'Take a Break' : 'Start Focus'}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Reset timer"
+                                  onClick={() => {
+                                    setTimerRunning(false);
+                                    const total = (timerMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
+                                    setTimerTotalSec(total);
+                                    setTimerRemainingSec(total);
+                                  }}
+                                  className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'shelf' && (
+                          <motion.div key="tab-shelf" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="flex flex-col gap-2">
+                            {shareSession ? (
+                              <div className="rounded-[18px] p-3 flex items-center gap-3.5" style={{ background: 'var(--surface-subtle)', border: '1px solid rgba(56,189,248,0.4)' }}>
+                                <QrCodeSvg value={shareSession.session.url} size={96} />
+                                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                                  <div className="text-[12.5px] font-semibold flex items-center gap-1.5">
+                                    <Share2 className="w-3.5 h-3.5 text-sky-400" />
+                                    Scan to Download on Phone
+                                  </div>
+                                  <div className="text-[11.5px] truncate font-medium">
+                                    {shareSession.session.fileName} · {formatBytes(shareSession.session.fileSize)}
+                                  </div>
+                                  <div className="text-[10px] truncate opacity-60 font-mono">
+                                    {shareSession.session.url}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 pt-1">
+                                    <button type="button" onClick={() => api.quickShareWindows(shareSession.path).catch(() => {})} className="aero-glass-btn px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer">
+                                      Windows Share
+                                    </button>
+                                    <button type="button" onClick={() => { api.stopQuickShare().catch(() => {}); setShareSession(null); }} className="aero-glass-btn px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer">
+                                      Done
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="rounded-[18px] p-3" style={{ border: '1.5px dashed var(--dropzone-border)', background: 'var(--surface-subtle)' }}>
+                                <div className="flex items-center justify-between mb-2">
+                                  <span className="text-[12px] font-semibold flex items-center gap-1.5">
+                                    <Upload className="w-3.5 h-3.5 text-blue-400" />
+                                    File Shelf (3-Zone Drop Enabled)
+                                  </span>
+                                  {shelfFiles.length > 0 && (
+                                    <button type="button" onClick={() => api.clearShelfFiles().catch(() => {})} className="text-[11px] flex items-center gap-1 opacity-70 hover:opacity-100 cursor-pointer">
+                                      <Trash2 className="w-3 h-3" /> Clear
+                                    </button>
+                                  )}
+                                </div>
+                                {shelfFiles.length === 0 ? (
+                                  <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                                    Drag files onto the Island for <strong>Quick Share</strong>, <strong>File Shelf</strong>, or <strong>Converter</strong>.
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-3 gap-2 max-h-[140px] overflow-y-auto aero-scroll">
+                                    {shelfFiles.map((file) => (
+                                      <div
+                                        key={file.id}
+                                        onPointerDown={(e) => {
+                                          if (e.button === 0) lastDragStartRef.current = { x: e.clientX, y: e.clientY, path: file.path };
+                                        }}
+                                        onDoubleClick={() => api.openShelfFile(file.path).catch(() => {})}
+                                        title={`${file.name} — Drag out, double-click open`}
+                                        className="group relative flex flex-col items-center gap-1 p-2 rounded-xl cursor-grab active:cursor-grabbing"
+                                        style={{ background: 'var(--surface-subtle)' }}
+                                      >
+                                        <button type="button" title="Remove" onClick={(e) => { e.stopPropagation(); api.removeShelfFile(file.id).catch(() => {}); }} className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 w-4 h-4 rounded-full bg-black/60 text-white grid place-items-center cursor-pointer">
+                                          <X className="w-2.5 h-2.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          title="Share via Wi-Fi QR"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            api.quickShareLanQr(file.path).then((session) => setShareSession({ path: file.path, session })).catch(() => api.quickShareWindows(file.path).catch(() => {}));
+                                          }}
+                                          className="absolute top-1 left-1 opacity-0 group-hover:opacity-100 w-4 h-4 rounded-full bg-sky-600/90 text-white grid place-items-center cursor-pointer"
+                                        >
+                                          <QrCode className="w-2.5 h-2.5" />
+                                        </button>
+                                        {renderShelfIcon(file.kind)}
+                                        <span className="text-[10.5px] font-medium truncate max-w-full">{file.name}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'converter' && (
+                          <motion.div key="tab-conv" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazyConverterTab
+                              info={converterInfo}
+                              onClear={() => setConverterInfo(null)}
+                              onStartFileDrag={(path, clientX, clientY) => {
+                                lastDragStartRef.current = { x: clientX, y: clientY, path };
+                              }}
+                            />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'stats' && (
+                          <motion.div key="tab-stats" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazySysMonitorTab stats={stats} />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'clipboard' && (
+                          <motion.div key="tab-clip" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazyClipboardTab entries={clipboardEntries} onChange={setClipboardEntries} />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'notes' && (
+                          <motion.div key="tab-notes" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazyScratchpadTab />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'calc' && (
+                          <motion.div key="tab-calc" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <LazyKeypadCalculator />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'commands' && (
+                          <motion.div key="tab-commands" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                            <CommandBarTab
+                              settings={settings}
+                              micMuted={micMuted}
+                              dimmerActive={dimmerActive}
+                              onToggleMic={() => { api.toggleMicMute().then(setMicMuted).catch(() => {}); }}
+                              onToggleDimmer={() => {
+                                const next = !dimmerActive;
+                                setDimmerActive(next);
+                                api.setBrightness(next ? 25 : 75).catch(() => {});
+                              }}
+                              onUpdateSettings={onUpdateSettings}
+                              onClose={() => setExpanded(false)}
+                            />
+                          </motion.div>
+                        )}
+
+                        {activeTab === 'notification' && (
+                          <motion.div key="tab-notif" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="flex flex-col gap-2 max-h-[195px] overflow-y-auto aero-scroll">
+                            {recentReplies.length > 0 && (
+                              <div className="flex flex-col gap-1 pb-1" style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                                <span className="text-[10px] uppercase tracking-wider opacity-50">Recent Quick Replies</span>
+                                {recentReplies.map((r) => (
+                                  <div key={`${r.id}-${r.timestamp}`} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/12 border border-emerald-400/20">
+                                    <strong>{r.sender}:</strong> <span className="opacity-75">{r.repliedText}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {notifications.length === 0 ? (
+                              <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                                Incoming Windows & WhatsApp notifications will mirror here automatically.
+                              </div>
+                            ) : (
+                              notifications.map((n) => (
+                                <div key={n.id} className="p-2.5 rounded-2xl flex items-start gap-2.5" style={{ background: 'var(--surface-subtle)' }}>
+                                  <div
+                                    className="w-8 h-8 rounded-xl grid place-items-center text-[11px] font-bold text-white shrink-0"
+                                    style={{ backgroundColor: n.isWhatsapp ? '#22c55e' : '#6366f1' }}
+                                  >
+                                    {n.isWhatsapp ? <MessageCircle className="w-4 h-4" /> : (n.appName || 'W').slice(0, 2).toUpperCase()}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[12.5px] font-semibold truncate">{n.title || n.appName}</span>
+                                      <span className="text-[10.5px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+                                        {formatRelative(n.timestamp)}
+                                      </span>
+                                    </div>
+                                    <div className="text-[12px] leading-snug line-clamp-2 mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                                      {n.body}
+                                    </div>
+                                  </div>
+                                  <button type="button" title="Dismiss" onClick={() => { setNotifications((prev) => prev.filter((item) => item.id !== n.id)); api.dismissNotification(n.id).catch(() => {}); }} className="aero-glass-btn w-6 h-6 rounded-full grid place-items-center shrink-0 cursor-pointer">
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </Suspense>
+                  </div>
+                </motion.div>
+              </div>
             )}
 
-            {/* TRANSIENT HUD POPUPS */}
+            {/* TRANSIENT HUD POPUPS (Volume, Brightness, Battery, Bluetooth, Notification, WhatsApp Quick Reply) */}
             <AnimatePresence>
               {popup && (
                 <motion.div
@@ -1491,38 +1594,14 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                 >
                   {popup.kind === 'volume' && (
                     <div className="w-[330px] px-4 py-2.5 flex items-center gap-3">
-                      <button
-                        type="button"
-                        aria-label="Toggle mute"
-                        onClick={() => {
-                          api.toggleMute().then((v) => {
-                            setVolume(v);
-                            showTransient({ kind: 'volume', level: v.level, muted: v.muted }, 2400);
-                          });
-                        }}
-                        className="cursor-pointer opacity-85 hover:opacity-100"
-                      >
-                        {popup.muted || popup.level === 0 ? (
-                          <VolumeX className="w-4.5 h-4.5 text-rose-400" />
-                        ) : (
-                          <Volume2 className="w-4.5 h-4.5" />
-                        )}
+                      <button type="button" aria-label="Toggle mute" onClick={() => { api.toggleMute().then((v) => { setVolume(v); showTransient({ kind: 'volume', level: v.level, muted: v.muted }, 2400); }); }} className="cursor-pointer opacity-85 hover:opacity-100">
+                        {popup.muted || popup.level === 0 ? <VolumeX className="w-4.5 h-4.5 text-rose-400" /> : <Volume2 className="w-4.5 h-4.5" />}
                       </button>
                       <span className="text-[12.5px] font-medium whitespace-nowrap tabular-nums w-[82px]">
                         {popup.muted ? 'Muted' : `Volume ${popup.level}%`}
                       </span>
                       <div className="flex-1">
-                        <GlassSlider
-                          label="Volume"
-                          min={0}
-                          max={100}
-                          value={popup.muted ? 0 : popup.level}
-                          onChange={(val) => {
-                            setVolume({ level: val, muted: val === 0 });
-                            showTransient({ kind: 'volume', level: val, muted: val === 0 }, 2400);
-                          }}
-                          onCommit={(val) => api.setVolume(val).catch(() => {})}
-                        />
+                        <GlassSlider label="Volume" min={0} max={100} value={popup.muted ? 0 : popup.level} onChange={(val) => { setVolume({ level: val, muted: val === 0 }); showTransient({ kind: 'volume', level: val, muted: val === 0 }, 2400); }} onCommit={(val) => api.setVolume(val).catch(() => {})} />
                       </div>
                     </div>
                   )}
@@ -1534,42 +1613,19 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                         Bright {popup.level}%
                       </span>
                       <div className="flex-1">
-                        <GlassSlider
-                          label="Brightness"
-                          min={0}
-                          max={100}
-                          value={popup.level}
-                          onChange={(val) => {
-                            setBrightness((prev) => ({ ...prev, level: val }));
-                            showTransient({ kind: 'brightness', level: val }, 2400);
-                          }}
-                          onCommit={(val) => api.setBrightness(val).catch(() => {})}
-                        />
+                        <GlassSlider label="Brightness" min={0} max={100} value={popup.level} onChange={(val) => { setBrightness((prev) => ({ ...prev, level: val })); showTransient({ kind: 'brightness', level: val }, 2400); }} onCommit={(val) => api.setBrightness(val).catch(() => {})} />
                       </div>
                     </div>
                   )}
 
                   {popup.kind === 'battery' && (
                     <div className="px-4 py-2.5 flex items-center gap-3.5 min-w-[300px]">
-                      <ProgressRing
-                        value={popup.battery.percentage}
-                        size={40}
-                        thickness={4.5}
-                        color={popup.battery.isCharging ? '#22c55e' : popup.battery.percentage < 20 ? '#ef4444' : '#38bdf8'}
-                        glowColor={popup.battery.isCharging ? 'rgba(34,197,94,0.55)' : undefined}
-                        label="Battery level"
-                      >
-                        {popup.battery.isCharging ? (
-                          <Zap className="w-4 h-4 text-green-400" fill="currentColor" />
-                        ) : (
-                          <BatteryCharging className="w-4 h-4" />
-                        )}
+                      <ProgressRing value={popup.battery.percentage} size={40} thickness={4.5} color={popup.battery.isCharging ? '#22c55e' : popup.battery.percentage < 20 ? '#ef4444' : '#38bdf8'} label="Battery level">
+                        {popup.battery.isCharging ? <Zap className="w-4 h-4 text-green-400" fill="currentColor" /> : <BatteryCharging className="w-4 h-4" />}
                       </ProgressRing>
                       <div className="min-w-0 flex-1">
                         <div className="text-[13.5px] font-semibold" style={{ color: popup.battery.isCharging ? '#4ade80' : 'var(--text-primary)' }}>
-                          {popup.battery.isCharging
-                            ? `Charging · ${popup.battery.percentage}%`
-                            : `Battery · ${popup.battery.percentage}%`}
+                          {popup.battery.isCharging ? `Charging · ${popup.battery.percentage}%` : `Battery · ${popup.battery.percentage}%`}
                         </div>
                         <div className="text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
                           {popup.battery.acPlugged ? 'Power adapter connected' : 'Running on battery'}
@@ -1586,12 +1642,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
 
                   {popup.kind === 'bluetooth' && (
                     <div className="px-4 py-2.5 flex items-center gap-3 min-w-[260px]">
-                      <div
-                        className="w-9 h-9 rounded-full grid place-items-center"
-                        style={{
-                          background: popup.connected ? 'rgba(59, 130, 246, 0.22)' : 'rgba(148, 163, 184, 0.2)',
-                        }}
-                      >
+                      <div className="w-9 h-9 rounded-full grid place-items-center" style={{ background: popup.connected ? 'rgba(59, 130, 246, 0.22)' : 'rgba(148, 163, 184, 0.2)' }}>
                         <Bluetooth className="w-4.5 h-4.5" style={{ color: popup.connected ? '#60a5fa' : 'var(--text-muted)' }} />
                       </div>
                       <div>
@@ -1603,48 +1654,24 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                     </div>
                   )}
 
-                  {popup.kind === 'color' && (
-                    <div className="px-4 py-2.5 flex items-center gap-3 min-w-[240px]">
-                      <span
-                        className="w-7 h-7 rounded-lg border border-white/30 shadow-inner shrink-0"
-                        style={{ backgroundColor: popup.color.hex }}
-                      />
-                      <div>
-                        <div className="text-[13px] font-bold font-mono">{popup.color.hex}</div>
-                        <div className="text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
-                          {popup.color.committed
-                            ? 'Copied to clipboard!'
-                            : eyedropperRunning
-                              ? 'Click anywhere to pick · Esc cancels'
-                              : `rgb(${popup.color.r}, ${popup.color.g}, ${popup.color.b})`}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {popup.kind === 'notification' && (
-                    <div className="w-[360px] p-3.5 flex flex-col gap-2.5">
+                  {(popup.kind === 'notification' || popup.kind === 'whatsapp') && (
+                    <div className="w-[368px] p-3.5 flex flex-col gap-2.5">
                       <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-500 grid place-items-center text-[13px] font-bold text-white shrink-0 shadow-md">
-                          {(popup.notification.appName || 'W').slice(0, 2).toUpperCase()}
+                        <div
+                          className="w-10 h-10 rounded-xl grid place-items-center text-[13px] font-bold text-white shrink-0 shadow-md"
+                          style={{ backgroundColor: popup.kind === 'whatsapp' ? '#22c55e' : '#6366f1' }}
+                        >
+                          {popup.kind === 'whatsapp' ? <MessageCircle className="w-5 h-5" /> : (popup.notification.appName || 'W').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[13.5px] font-semibold truncate">
-                              {popup.notification.title || popup.notification.appName}{' '}
-                              <span className="text-[11px] font-normal ml-1" style={{ color: 'var(--text-muted)' }}>
+                              {popup.notification.title || popup.notification.appName}
+                              <span className="text-[11px] font-normal ml-1.5" style={{ color: 'var(--text-muted)' }}>
                                 · {formatRelative(popup.notification.timestamp)}
                               </span>
                             </span>
-                            <button
-                              type="button"
-                              title="Dismiss"
-                              onClick={() => {
-                                api.dismissNotification(popup.notification.id).catch(() => {});
-                                setPopup(null);
-                              }}
-                              className="opacity-65 hover:opacity-100 cursor-pointer"
-                            >
+                            <button type="button" title="Dismiss" onClick={() => { api.dismissNotification(popup.notification.id).catch(() => {}); setPopup(null); }} className="opacity-65 hover:opacity-100 cursor-pointer">
                               <X className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -1658,25 +1685,36 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                         <div className="text-[11.5px] text-center text-emerald-400 font-medium py-1">
                           {replyFeedback}
                         </div>
-                      ) : showReplyBox ? (
-                        <form onSubmit={handleReplySubmit} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            autoFocus
-                            value={replyDraft}
-                            onChange={(e) => setReplyDraft(e.target.value)}
-                            placeholder="Write a quick reply…"
-                            className="flex-1 rounded-full px-3 py-1.5 text-[12px] outline-none"
-                            style={{
-                              background: 'var(--surface-subtle)',
-                              color: 'var(--text-primary)',
-                              border: '1px solid var(--glass-border)',
-                            }}
-                          />
-                          <button type="submit" className="aero-glass-btn w-7.5 h-7.5 rounded-full grid place-items-center cursor-pointer">
-                            <Send className="w-3.5 h-3.5" />
-                          </button>
-                        </form>
+                      ) : popup.kind === 'whatsapp' || showReplyBox ? (
+                        <div className="flex flex-col gap-1.5">
+                          <form onSubmit={(e) => handleReplySubmit(e, popup.notification)} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              autoFocus={showReplyBox}
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder={popup.kind === 'whatsapp' ? 'Reply to WhatsApp message…' : 'Write a quick reply…'}
+                              onFocus={() => {
+                                if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current);
+                              }}
+                              className="flex-1 rounded-full px-3 py-1.5 text-[12px] outline-none"
+                              style={{ background: 'var(--surface-subtle)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                            />
+                            <button type="submit" title="Send / Copy reply" className="aero-glass-btn w-7.5 h-7.5 rounded-full grid place-items-center cursor-pointer">
+                              <Send className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                          {popup.kind === 'whatsapp' && (
+                            <div className="flex items-center justify-end gap-2">
+                              <button type="button" onClick={() => api.openWhatsApp().catch(() => {})} className="text-[11px] font-medium text-emerald-400 hover:underline cursor-pointer">
+                                Open in WhatsApp
+                              </button>
+                              <button type="button" onClick={() => setPopup(null)} className="text-[11px] opacity-60 hover:opacity-100 cursor-pointer">
+                                Dismiss
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <button
                           type="button"
@@ -1701,17 +1739,38 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   );
 };
 
+const DropZoneCard: React.FC<{
+  active: boolean;
+  color: string;
+  icon: React.ReactNode;
+  title: string;
+  desc: string;
+}> = ({ active, color, icon, title, desc }) => (
+  <motion.div
+    animate={{ scale: active ? 1.05 : 1 }}
+    transition={SPRING_EXPAND}
+    className="aero-glass w-[166px] rounded-[22px] p-3.5 flex flex-col items-center justify-center gap-1.5 text-center"
+    style={{
+      borderColor: active ? color : 'var(--glass-border)',
+      boxShadow: active ? `0 0 26px ${color}66, var(--glass-shadow)` : 'var(--glass-shadow)',
+    }}
+  >
+    <div className="w-9 h-9 rounded-2xl grid place-items-center" style={{ background: `${color}28` }}>
+      {icon}
+    </div>
+    <div className="text-[12.5px] font-semibold">{title}</div>
+    <div className="text-[10px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+      {desc}
+    </div>
+  </motion.div>
+);
+
 const QuickIconBtn: React.FC<{ title: string; onClick: () => void; children: React.ReactNode }> = ({
   title,
   onClick,
   children,
 }) => (
-  <button
-    type="button"
-    title={title}
-    onClick={onClick}
-    className="aero-glass-btn w-6.5 h-6.5 rounded-full grid place-items-center cursor-pointer shrink-0"
-  >
+  <button type="button" title={title} onClick={onClick} className="aero-glass-btn w-6.5 h-6.5 rounded-full grid place-items-center cursor-pointer shrink-0">
     {children}
   </button>
 );
@@ -1722,13 +1781,7 @@ const IconTab: React.FC<{
   title: string;
   children: React.ReactNode;
 }> = ({ active, onClick, title, children }) => (
-  <button
-    type="button"
-    title={title}
-    onClick={onClick}
-    data-active={active ? 'true' : 'false'}
-    className="aero-icon-tab w-7.5 h-7 rounded-full grid place-items-center cursor-pointer shrink-0"
-  >
+  <button type="button" title={title} onClick={onClick} data-active={active ? 'true' : 'false'} className="aero-icon-tab w-7 h-7 rounded-full grid place-items-center cursor-pointer shrink-0">
     {children}
   </button>
 );

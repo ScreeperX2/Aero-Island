@@ -1,9 +1,23 @@
-export type ThemeId = 'liquid-glass' | 'frosted-white' | 'obsidian-black';
+export type ThemeId =
+  | 'liquid-glass'
+  | 'frosted-white'
+  | 'obsidian-black'
+  | 'dr-doom'
+  | 'night-sky'
+  | 'minecraft';
+
 export type RazorLineMode = 'auto' | 'always' | 'off';
 export type IdleLineStyle = 'auto' | 'white' | 'black';
 export type IdleGlowMode = 'sunset' | 'solid' | 'custom-gradient';
 export type IdleGlowSpeed = 'slow' | 'normal' | 'fast' | 'static';
 export type DodgeMode = 'ghost' | 'slide';
+
+export interface CustomQuickAction {
+  id: string;
+  name: string;
+  emoji: string;
+  path: string;
+}
 
 export interface ModuleToggles {
   media: boolean;
@@ -17,6 +31,8 @@ export interface ModuleToggles {
   clipboard: boolean;
   scratchpad: boolean;
   utilities: boolean;
+  playlists: boolean;
+  whatsappQuickReply: boolean;
 }
 
 export interface AppSettings {
@@ -37,6 +53,8 @@ export interface AppSettings {
   breakMinutes: number;
   razorLineMode: RazorLineMode;
   idleLineStyle: IdleLineStyle;
+  livingIdleMode: boolean;
+  showWeather: boolean;
   idleGlowEnabled: boolean;
   idleGlowMode: IdleGlowMode;
   idleGlowSolidColor: string;
@@ -47,14 +65,15 @@ export interface AppSettings {
   idleGlowSpeed: IdleGlowSpeed;
   dodgeMode: DodgeMode;
   commandHotkeyEnabled: boolean;
+  customActions: CustomQuickAction[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'liquid-glass',
-  opacity: 0.68,
+  opacity: 0.72,
   blurIntensity: 28,
   alwaysOnTop: true,
-  autoStart: false,
+  autoStart: true,
   clickThrough: false,
   fluidAnimations: true,
   autoHideFullscreen: true,
@@ -70,6 +89,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     clipboard: true,
     scratchpad: true,
     utilities: true,
+    playlists: true,
+    whatsappQuickReply: true,
   },
   topOffset: 10,
   horizontalOffset: 0,
@@ -79,6 +100,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   breakMinutes: 5,
   razorLineMode: 'always',
   idleLineStyle: 'auto',
+  livingIdleMode: true,
+  showWeather: true,
   idleGlowEnabled: true,
   idleGlowMode: 'sunset',
   idleGlowSolidColor: '#FF3E8E',
@@ -89,6 +112,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   idleGlowSpeed: 'normal',
   dodgeMode: 'ghost',
   commandHotkeyEnabled: true,
+  customActions: [],
 };
 
 export interface HitRect {
@@ -117,6 +141,7 @@ export interface MediaState {
   album: string;
   appId: string;
   artworkDataUrl: string | null;
+  adaptiveColors: [string, string, string] | null;
   positionMs: number;
   durationMs: number;
   canNext: boolean;
@@ -132,12 +157,44 @@ export const EMPTY_MEDIA: MediaState = {
   album: '',
   appId: '',
   artworkDataUrl: null,
+  adaptiveColors: null,
   positionMs: 0,
   durationMs: 0,
   canNext: false,
   canPrevious: false,
   canSeek: false,
 };
+
+export interface PlaylistTrack {
+  id: string;
+  name: string;
+  fileName: string;
+  path: string;
+  extension: string;
+  sizeBytes: number;
+}
+
+export interface MusicPlaylist {
+  id: string;
+  name: string;
+  folderPath: string;
+  tracks: PlaylistTrack[];
+}
+
+export interface ConverterInfo {
+  filePath: string;
+  fileName: string;
+  category: 'video' | 'audio' | 'image' | 'doc' | 'unsupported';
+  currentExt: string;
+  targets: string[];
+  ffmpegAvailable: boolean;
+}
+
+export interface ConvertResult {
+  outputPath: string;
+  fileName: string;
+  sizeBytes: number;
+}
 
 export interface VolumeState {
   level: number;
@@ -168,6 +225,15 @@ export interface MirroredNotification {
   appName: string;
   title: string;
   body: string;
+  timestamp: number;
+  isWhatsapp: boolean;
+}
+
+export interface QuickReplyThread {
+  id: number;
+  sender: string;
+  lastMessage: string;
+  repliedText: string;
   timestamp: number;
 }
 
@@ -217,22 +283,16 @@ export interface ClipboardEntry {
   timestamp: number;
 }
 
-export interface PickedColor {
-  hex: string;
-  r: number;
-  g: number;
-  b: number;
-  committed: boolean;
-}
-
 export type ActiveTab =
   | 'media'
+  | 'playlists'
   | 'timer'
   | 'shelf'
+  | 'converter'
   | 'stats'
   | 'clipboard'
   | 'notes'
-  | 'utils'
+  | 'calc'
   | 'notification'
   | 'commands';
 
@@ -242,4 +302,4 @@ export type TransientPopup =
   | { kind: 'battery'; battery: BatteryState }
   | { kind: 'bluetooth'; deviceName: string; connected: boolean }
   | { kind: 'notification'; notification: MirroredNotification }
-  | { kind: 'color'; color: PickedColor };
+  | { kind: 'whatsapp'; notification: MirroredNotification };

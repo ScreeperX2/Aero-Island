@@ -24,8 +24,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT,
 };
 
-pub const OVERLAY_LOGICAL_WIDTH: f64 = 780.0;
-pub const OVERLAY_LOGICAL_HEIGHT: f64 = 440.0;
+pub const OVERLAY_LOGICAL_WIDTH: f64 = 900.0;
+pub const OVERLAY_LOGICAL_HEIGHT: f64 = 560.0;
+/// Invisible glow padding margin inside the transparent window so wide feathered blurs never clip
+pub const GLOW_TOP_PADDING: f64 = 48.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -235,7 +237,7 @@ pub fn position_overlay_on_monitor(
         let min_x = pos.x - (phys_w / 3);
         let max_x = pos.x + size.width as i32 - (phys_w * 2 / 3);
         let x = raw_x.clamp(min_x, max_x.max(min_x));
-        let y = pos.y + (top_offset as f64 * scale).round() as i32;
+        let y = pos.y + ((top_offset as f64 - GLOW_TOP_PADDING) * scale).round() as i32;
 
         let _ = win.set_size(tauri::PhysicalSize::new(phys_w as u32, phys_h as u32));
         let _ = win.set_position(PhysicalPosition::new(x, y));

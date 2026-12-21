@@ -5,9 +5,12 @@ import type {
   BatteryState,
   BrightnessState,
   ClipboardEntry,
+  ConverterInfo,
+  ConvertResult,
   HitRect,
   MediaState,
   MonitorDescriptor,
+  MusicPlaylist,
   PrivacyState,
   ShareSession,
   ShelfFile,
@@ -84,6 +87,7 @@ export const api = {
     }),
   getBluetoothDevices: () => safeInvoke<string[]>('get_bluetooth_devices', undefined, []),
   dismissNotification: (id: number) => safeInvoke<void>('dismiss_notification', { id }),
+  openWhatsApp: () => safeInvoke<void>('open_whatsapp_app'),
   getShelfFiles: () => safeInvoke<ShelfFile[]>('get_shelf_files', undefined, []),
   addShelfFiles: (paths: string[]) => safeInvoke<ShelfFile[]>('add_shelf_files', { paths }, []),
   removeShelfFile: (id: string) => safeInvoke<ShelfFile[]>('remove_shelf_file', { id }, []),
@@ -97,6 +101,16 @@ export const api = {
   quickShareWindows: (path: string) =>
     safeInvoke<void>('quick_share_windows', { path }),
   stopQuickShare: () => safeInvoke<void>('stop_quick_share'),
+  // Playlists
+  scanMusicPlaylists: () => safeInvoke<MusicPlaylist[]>('scan_music_playlists', undefined, []),
+  getPlaylistTrackUrl: (path: string) =>
+    safeInvoke<string>('get_playlist_track_url', { path }),
+  openMusicFolder: () => safeInvoke<void>('open_music_folder'),
+  // File Extension Converter
+  inspectConverterFile: (path: string) =>
+    safeInvoke<ConverterInfo>('inspect_converter_file', { path }),
+  convertFile: (sourcePath: string, targetExt: string) =>
+    safeInvoke<ConvertResult>('convert_file_cmd', { sourcePath, targetExt }),
   // System Monitor
   setSystemMonitorActive: (active: boolean) =>
     safeInvoke<void>('set_system_monitor_active', { active }),
@@ -131,17 +145,18 @@ export const api = {
   // Scratchpad
   getScratchpad: () => safeInvoke<string>('get_scratchpad', undefined, ''),
   setScratchpad: (content: string) => safeInvoke<void>('set_scratchpad', { content }),
-  // Utilities & Command Bar
+  // Custom Quick Actions & Utilities
+  pickActionFile: () => safeInvoke<string | null>('pick_action_file_cmd', undefined, null),
+  launchCustomAction: (path: string) => safeInvoke<void>('launch_custom_action_cmd', { path }),
   setVisualizerActive: (active: boolean) =>
     safeInvoke<void>('set_visualizer_active', { active }),
-  startColorEyedropper: () => safeInvoke<void>('start_color_eyedropper'),
   getMicMuteState: () => safeInvoke<boolean>('get_mic_mute_state', undefined, false),
   toggleMicMute: () => safeInvoke<boolean>('toggle_mic_mute_cmd', undefined, false),
   triggerSnip: () => safeInvoke<void>('trigger_snip'),
   lockPc: () => safeInvoke<void>('lock_pc'),
   sleepPc: () => safeInvoke<void>('sleep_pc'),
   checkForUpdates: () =>
-    safeInvoke<string>('check_for_updates', undefined, 'AeroIsland v1.1.0 is up to date.'),
+    safeInvoke<string>('check_for_updates', undefined, 'AeroIsland is up to date.'),
   emitDemoBluetooth: (deviceName: string, connected: boolean) =>
     safeInvoke<void>('emit_demo_bluetooth', { deviceName, connected }),
 };

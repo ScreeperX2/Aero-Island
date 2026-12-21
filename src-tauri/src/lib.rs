@@ -1,7 +1,9 @@
 mod clipboard_history;
+mod converter;
 mod file_shelf;
 mod media_smtc;
 mod notifications;
+mod playlists;
 mod power_bluetooth;
 mod privacy_indicators;
 mod quick_share;
@@ -12,8 +14,11 @@ mod volume_brightness;
 mod win32_window;
 
 use clipboard_history::{set_clipboard_text, start_clipboard_watcher, ClipboardEntry, ClipboardState};
+use converter::{convert_file, inspect_file, ConvertResult, ConverterInfo};
 use file_shelf::{build_shelf_file, open_file_default, reveal_in_explorer, FileShelfState, ShelfFile};
 use media_smtc::MediaState;
+use notifications::open_whatsapp;
+use playlists::{get_track_stream_url, open_music_folder as open_music_dir, scan_music_playlists as scan_playlists, AudioServerState, MusicPlaylist};
 use power_bluetooth::{BatteryState, BluetoothEvent};
 use privacy_indicators::{get_privacy_state, PrivacyState};
 use quick_share::{start_lan_share, stop_share_session, trigger_windows_share, QuickShareState, ShareSession};
@@ -27,8 +32,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use utilities::{
-    get_mic_muted, lock_workstation, sleep_workstation, start_audio_visualizer_and_hotkeys,
-    start_eyedropper, toggle_mic_mute, trigger_screenshot_snip, UtilityState,
+    get_mic_muted, launch_custom_action, lock_workstation, pick_action_file, sleep_workstation,
+    start_audio_visualizer_and_hotkeys, toggle_mic_mute, trigger_screenshot_snip, UtilityState,
 };
 use volume_brightness::{BrightnessState, VolumeState};
 use win32_window::{
@@ -44,17 +49,28 @@ fn get_settings(state: State<'_, SettingsState>) -> AppSettings {
 }
 
 #[tauri::command]
-fn update_settings(
+async fn update_settings(
     app: AppHandle,
     settings: AppSettings,
     settings_state: State<'_, SettingsState>,
     overlay_state: State<'_, Arc<OverlayInteractionState>>,
     util_state: State<'_, Arc<UtilityState>>,
 ) -> Result<AppSettings, String> {
+    let prev = settings_state
+        .0
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
     if let Ok(mut guard) = settings_state.0.lock() {
         *guard = settings.clone();
     }
-    save_settings(&app, &settings)?;
+
+    let aot_changed = prev.always_on_top != settings.always_on_top;
+    let ct_changed = prev.click_through != settings.click_through;
+    let autostart_changed = prev.auto_start != settings.auto_start;
+    let pos_changed = prev.monitor_index != settings.monitor_index
+        || prev.top_offset != settings.top_offset
+        || prev.horizontal_offset != settings.horizontal_offset;
 
     overlay_state
         .force_click_through
@@ -67,26 +83,41 @@ fn update_settings(
         .store(settings.command_hotkey_enabled, Ordering::Relaxed);
 
     if let Some(main_win) = app.get_webview_window("main") {
-        let _ = main_win.set_always_on_top(settings.always_on_top);
-        if settings.click_through {
+        if aot_changed {
+            let _ = main_win.set_always_on_top(settings.always_on_top);
+        }
+        if ct_changed && settings.click_through {
             win32_window::apply_click_through_style(&main_win, true);
         }
     }
 
-    let autolaunch = app.autolaunch();
-    if settings.auto_start {
-        let _ = autolaunch.enable();
-    } else {
-        let _ = autolaunch.disable();
+    if pos_changed {
+        position_overlay_on_monitor(
+            &app,
+            settings.monitor_index,
+            settings.top_offset,
+            settings.horizontal_offset,
+        );
     }
 
-    position_overlay_on_monitor(
-        &app,
-        settings.monitor_index,
-        settings.top_offset,
-        settings.horizontal_offset,
-    );
+    // Emit immediately to both windows without blocking the UI thread
     let _ = app.emit("settings-updated", &settings);
+
+    // Perform disk write & Registry autostart update off the main UI thread
+    let app_bg = app.clone();
+    let settings_bg = settings.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = save_settings(&app_bg, &settings_bg);
+        if autostart_changed {
+            let autolaunch = app_bg.autolaunch();
+            if settings_bg.auto_start {
+                let _ = autolaunch.enable();
+            } else {
+                let _ = autolaunch.disable();
+            }
+        }
+    });
+
     Ok(settings)
 }
 
@@ -115,19 +146,48 @@ fn get_monitors(app: AppHandle) -> Vec<MonitorDescriptor> {
     list_monitors(&app)
 }
 
-#[tauri::command]
-fn open_settings_window(app: AppHandle) {
+fn ensure_settings_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.show();
         let _ = win.unminimize();
+        let _ = win.set_focus();
+        return;
+    }
+    let builder = tauri::WebviewWindowBuilder::new(
+        app,
+        "settings",
+        tauri::WebviewUrl::App("index.html?view=settings".into()),
+    )
+    .title("AeroIsland Settings")
+    .inner_size(520.0, 680.0)
+    .min_inner_size(460.0, 580.0)
+    .resizable(true)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(false)
+    .skip_taskbar(false)
+    .center();
+
+    if let Ok(win) = builder.build() {
+        #[cfg(windows)]
+        {
+            let _ = window_vibrancy::apply_acrylic(&win, Some((18, 20, 24, 185)));
+        }
+        let _ = win.show();
         let _ = win.set_focus();
     }
 }
 
 #[tauri::command]
+fn open_settings_window(app: AppHandle) {
+    ensure_settings_window(&app);
+}
+
+#[tauri::command]
 fn close_settings_window(app: AppHandle) {
+    // Fully destroy the settings WebView2 renderer when closed to reclaim ~94 MB RAM!
     if let Some(win) = app.get_webview_window("settings") {
-        let _ = win.hide();
+        let _ = win.close();
     }
 }
 
@@ -225,6 +285,11 @@ async fn get_bluetooth_devices() -> Vec<String> {
 #[tauri::command]
 fn dismiss_notification(id: u32) -> Result<(), String> {
     notifications::dismiss_notification(id)
+}
+
+#[tauri::command]
+fn open_whatsapp_app() -> Result<(), String> {
+    open_whatsapp()
 }
 
 #[tauri::command]
@@ -331,6 +396,53 @@ fn stop_quick_share(share_state: State<'_, QuickShareState>) {
     stop_share_session(&share_state);
 }
 
+// --- Music Playlist commands ---
+#[tauri::command]
+async fn scan_music_playlists() -> Vec<MusicPlaylist> {
+    tauri::async_runtime::spawn_blocking(scan_playlists)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_playlist_track_url(
+    path: String,
+    audio_state: State<'_, AudioServerState>,
+) -> Result<String, String> {
+    get_track_stream_url(path, &audio_state)
+}
+
+#[tauri::command]
+fn open_music_folder() -> Result<(), String> {
+    open_music_dir()
+}
+
+// --- File Extension Converter commands ---
+#[tauri::command]
+async fn inspect_converter_file(path: String) -> ConverterInfo {
+    tauri::async_runtime::spawn_blocking(move || inspect_file(&path))
+        .await
+        .unwrap_or_else(|_| ConverterInfo {
+            file_path: String::new(),
+            file_name: String::new(),
+            category: "unsupported".to_string(),
+            current_ext: String::new(),
+            targets: Vec::new(),
+            ffmpeg_available: false,
+        })
+}
+
+#[tauri::command]
+async fn convert_file_cmd(
+    app: AppHandle,
+    source_path: String,
+    target_ext: String,
+) -> Result<ConvertResult, String> {
+    tauri::async_runtime::spawn_blocking(move || convert_file(&app, source_path, target_ext))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 // --- System Monitor commands ---
 #[tauri::command]
 fn set_system_monitor_active(
@@ -422,15 +534,24 @@ fn set_scratchpad(app: AppHandle, content: String) -> Result<(), String> {
     save_scratchpad(&app, &content)
 }
 
-// --- Utility / Command Bar commands ---
+// --- Custom Quick Actions & Utilities ---
 #[tauri::command]
-fn set_visualizer_active(active: bool, util_state: State<'_, Arc<UtilityState>>) {
-    util_state.visualizer_active.store(active, Ordering::Relaxed);
+async fn pick_action_file_cmd() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(pick_action_file)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn start_color_eyedropper(app: AppHandle, util_state: State<'_, Arc<UtilityState>>) {
-    start_eyedropper(app, util_state.inner().clone());
+async fn launch_custom_action_cmd(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || launch_custom_action(path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn set_visualizer_active(active: bool, util_state: State<'_, Arc<UtilityState>>) {
+    util_state.visualizer_active.store(active, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -475,7 +596,7 @@ fn emit_demo_bluetooth(app: AppHandle, device_name: String, connected: bool) {
 
 #[tauri::command]
 fn check_for_updates(app: AppHandle) -> String {
-    let msg = "AeroIsland v1.1.0 is up to date.".to_string();
+    let msg = "AeroIsland is up to date.".to_string();
     let _ = app.emit("update-status", &msg);
     msg
 }
@@ -499,10 +620,17 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let theme_liquid = MenuItemBuilder::with_id("theme_liquid", "Liquid Glass (Gray-Dark)").build(app)?;
     let theme_white = MenuItemBuilder::with_id("theme_white", "Frosted White").build(app)?;
     let theme_obsidian = MenuItemBuilder::with_id("theme_obsidian", "Obsidian Black").build(app)?;
+    let theme_doom = MenuItemBuilder::with_id("theme_doom", "Dr. Doom (Doomsday)").build(app)?;
+    let theme_night = MenuItemBuilder::with_id("theme_night", "Night Sky (Meteors)").build(app)?;
+    let theme_mc = MenuItemBuilder::with_id("theme_mc", "Minecraft (Creeper)").build(app)?;
     let theme_submenu = SubmenuBuilder::new(app, "Switch Theme")
         .item(&theme_liquid)
         .item(&theme_white)
         .item(&theme_obsidian)
+        .separator()
+        .item(&theme_doom)
+        .item(&theme_night)
+        .item(&theme_mc)
         .build()?;
     let toggle_overlay = MenuItemBuilder::with_id("toggle_overlay", "Show / Hide Island").build(app)?;
     let check_updates = MenuItemBuilder::with_id("check_updates", "Check for Updates").build(app)?;
@@ -525,11 +653,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open_settings" => {
-                if let Some(win) = app.get_webview_window("settings") {
-                    let _ = win.show();
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
-                }
+                ensure_settings_window(app);
             }
             "cmd_bar" => {
                 let _ = app.emit("command-bar-toggle", true);
@@ -537,6 +661,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "theme_liquid" => switch_theme_from_tray(app, ThemeId::LiquidGlass),
             "theme_white" => switch_theme_from_tray(app, ThemeId::FrostedWhite),
             "theme_obsidian" => switch_theme_from_tray(app, ThemeId::ObsidianBlack),
+            "theme_doom" => switch_theme_from_tray(app, ThemeId::DrDoom),
+            "theme_night" => switch_theme_from_tray(app, ThemeId::NightSky),
+            "theme_mc" => switch_theme_from_tray(app, ThemeId::Minecraft),
             "toggle_overlay" => {
                 let state = app.state::<Arc<OverlayInteractionState>>();
                 let currently = state.is_visible_manual.load(Ordering::Relaxed);
@@ -552,7 +679,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("overlay-visibility", next);
             }
             "check_updates" => {
-                let _ = app.emit("update-status", "AeroIsland v1.1.0 is up to date.");
+                let _ = app.emit("update-status", "AeroIsland is up to date.");
             }
             "quit" => {
                 app.exit(0);
@@ -568,12 +695,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             {
                 let app = tray.app_handle();
                 if let Some(win) = app.get_webview_window("settings") {
-                    if win.is_visible().unwrap_or(false) {
-                        let _ = win.hide();
-                    } else {
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
+                    let _ = win.close();
+                } else {
+                    ensure_settings_window(app);
                 }
             }
         });
@@ -595,10 +719,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(win) = app.get_webview_window("settings") {
-                let _ = win.show();
-                let _ = win.set_focus();
-            }
+            ensure_settings_window(app);
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -609,10 +730,20 @@ pub fn run() {
         .manage(ClipboardState(clipboard_entries.clone()))
         .manage(util_state.clone())
         .manage(QuickShareState::default())
+        .manage(AudioServerState::default())
         .manage(FileShelfState::default())
         .setup(move |app| {
             let handle = app.handle().clone();
-            let initial_settings = load_settings(&handle);
+            let (initial_settings, is_first_run) = load_settings(&handle);
+
+            // Enable auto-start silently on first setup (user can toggle anytime in Settings)
+            if is_first_run && initial_settings.auto_start {
+                let _ = app.autolaunch().enable();
+                let _ = save_settings(&handle, &initial_settings);
+            } else if initial_settings.auto_start {
+                let _ = app.autolaunch().enable();
+            }
+
             overlay_state
                 .force_click_through
                 .store(initial_settings.click_through, Ordering::Relaxed);
@@ -628,7 +759,7 @@ pub fn run() {
                 let _ = main_win.set_always_on_top(initial_settings.always_on_top);
                 win32_window::apply_click_through_style(&main_win, true);
 
-                // Dual drop-zone drag & drop tracking ("share" left half vs "shelf" right half)
+                // Triple Drop-Zone tracking: left third = Quick Share | middle = File Shelf | right = Converter
                 let app_dd = handle.clone();
                 let state_dd = overlay_state.clone();
                 let win_dd = main_win.clone();
@@ -640,10 +771,13 @@ pub fn run() {
                                 state_dd.is_dragging_files.store(true, Ordering::Relaxed);
                                 let scale = win_dd.scale_factor().unwrap_or(1.0);
                                 let lx = position.x / scale;
-                                let zone = if lx < win32_window::OVERLAY_LOGICAL_WIDTH / 2.0 {
+                                let third = win32_window::OVERLAY_LOGICAL_WIDTH / 3.0;
+                                let zone = if lx < third {
                                     "share"
-                                } else {
+                                } else if lx < third * 2.0 {
                                     "shelf"
+                                } else {
+                                    "convert"
                                 };
                                 let _ = app_dd.emit("shelf-drag-hover", true);
                                 let _ = app_dd.emit("shelf-drag-zone", zone);
@@ -659,10 +793,10 @@ pub fn run() {
                                 let _ = app_dd.emit("shelf-drag-zone", "");
                                 let scale = win_dd.scale_factor().unwrap_or(1.0);
                                 let lx = position.x / scale;
-                                let is_share_zone =
-                                    lx < win32_window::OVERLAY_LOGICAL_WIDTH / 2.0;
+                                let third = win32_window::OVERLAY_LOGICAL_WIDTH / 3.0;
 
-                                if is_share_zone {
+                                if lx < third {
+                                    // Zone 1: Quick Share
                                     if let Some(first) = paths.first() {
                                         let p_str = first.to_string_lossy().to_string();
                                         let share_state = app_dd.state::<QuickShareState>();
@@ -681,7 +815,8 @@ pub fn run() {
                                             }
                                         }
                                     }
-                                } else {
+                                } else if lx < third * 2.0 {
+                                    // Zone 2: File Shelf
                                     let shelf = app_dd.state::<FileShelfState>();
                                     let mut snapshot = Vec::new();
                                     if let Ok(mut guard) = shelf.0.lock() {
@@ -695,6 +830,13 @@ pub fn run() {
                                     }
                                     let _ = app_dd.emit("shelf-updated", &snapshot);
                                     let _ = app_dd.emit("shelf-open-request", true);
+                                } else {
+                                    // Zone 3: Extension Converter
+                                    if let Some(first) = paths.first() {
+                                        let p_str = first.to_string_lossy().to_string();
+                                        let info = inspect_file(&p_str);
+                                        let _ = app_dd.emit("converter-open-request", &info);
+                                    }
                                 }
                             }
                             _ => {}
@@ -703,19 +845,7 @@ pub fn run() {
                 });
             }
 
-            if let Some(settings_win) = app.get_webview_window("settings") {
-                #[cfg(windows)]
-                {
-                    let _ = window_vibrancy::apply_acrylic(&settings_win, Some((18, 20, 24, 185)));
-                }
-                let win_clone = settings_win.clone();
-                settings_win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = win_clone.hide();
-                    }
-                });
-            }
+            // Settings window is now created lazily on demand to save ~94 MB idle WebView2 RAM!
 
             position_overlay_on_monitor(
                 &handle,
@@ -727,7 +857,6 @@ pub fn run() {
 
             build_tray(&handle)?;
 
-            // Start native Windows watchers
             start_cursor_and_fullscreen_watchers(handle.clone(), overlay_state.clone());
             media_smtc::start_media_watcher(handle.clone());
             volume_brightness::start_volume_brightness_watcher(handle.clone());
@@ -761,6 +890,7 @@ pub fn run() {
             get_battery,
             get_bluetooth_devices,
             dismiss_notification,
+            open_whatsapp_app,
             get_shelf_files,
             add_shelf_files,
             remove_shelf_file,
@@ -771,6 +901,11 @@ pub fn run() {
             quick_share_lan_qr,
             quick_share_windows,
             stop_quick_share,
+            scan_music_playlists,
+            get_playlist_track_url,
+            open_music_folder,
+            inspect_converter_file,
+            convert_file_cmd,
             set_system_monitor_active,
             get_system_stats,
             get_privacy_indicators,
@@ -781,8 +916,9 @@ pub fn run() {
             copy_text_to_clipboard,
             get_scratchpad,
             set_scratchpad,
+            pick_action_file_cmd,
+            launch_custom_action_cmd,
             set_visualizer_active,
-            start_color_eyedropper,
             get_mic_mute_state,
             toggle_mic_mute_cmd,
             trigger_snip,

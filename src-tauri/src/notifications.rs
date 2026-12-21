@@ -21,6 +21,7 @@ pub struct MirroredNotification {
     pub title: String,
     pub body: String,
     pub timestamp: u64,
+    pub is_whatsapp: bool,
 }
 
 #[cfg(windows)]
@@ -85,17 +86,32 @@ fn poll_windows_notifications() -> Result<Vec<MirroredNotification>, String> {
         }
 
         if !title.is_empty() || !body.is_empty() {
+            let lower_app = app_name.to_lowercase();
+            let is_whatsapp =
+                lower_app.contains("whatsapp") || lower_app.contains("5319275a.whatsappdesktop");
             out.push(MirroredNotification {
                 id,
                 app_name,
                 title,
                 body,
                 timestamp: now,
+                is_whatsapp,
             });
         }
     }
 
     Ok(out)
+}
+
+pub fn open_whatsapp() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg("whatsapp:")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 pub fn dismiss_notification(id: u32) -> Result<(), String> {
@@ -132,6 +148,9 @@ pub fn start_notification_watcher(app: AppHandle) {
                             for n in &list {
                                 if !seen_ids.contains(&n.id) {
                                     let _ = app.emit("notification-received", n);
+                                    if n.is_whatsapp {
+                                        let _ = app.emit("whatsapp-notification", n);
+                                    }
                                 }
                             }
                         } else {

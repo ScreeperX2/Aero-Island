@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use std::process::Command;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -10,10 +9,6 @@ use tauri::{AppHandle, Emitter};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-#[cfg(windows)]
-use windows::Win32::Foundation::POINT;
-#[cfg(windows)]
-use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
 #[cfg(windows)]
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 #[cfg(windows)]
@@ -27,31 +22,18 @@ use windows::Win32::System::Com::{
 #[cfg(windows)]
 use windows::Win32::System::Shutdown::LockWorkStation;
 #[cfg(windows)]
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_MENU, VK_SPACE,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_SPACE};
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowPlacement, WINDOWPLACEMENT, SW_SHOWMAXIMIZED,
+    GetForegroundWindow, GetWindowPlacement, SW_SHOWMAXIMIZED, WINDOWPLACEMENT,
 };
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PickedColor {
-    pub hex: String,
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-    pub committed: bool,
-}
-
 #[derive(Default)]
 pub struct UtilityState {
     pub visualizer_active: AtomicBool,
-    pub eyedropper_active: AtomicBool,
     pub command_hotkey_enabled: AtomicBool,
 }
 
@@ -137,78 +119,73 @@ pub fn sleep_workstation() -> Result<(), String> {
     }
 }
 
-pub fn start_eyedropper(app: AppHandle, state: Arc<UtilityState>) {
-    if state.eyedropper_active.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    thread::spawn(move || {
-        #[cfg(windows)]
-        {
-            // Small delay so the click that triggered the eyedropper doesn't immediately pick
-            thread::sleep(Duration::from_millis(260));
-            let mut last_hex = String::new();
-            loop {
-                if !state.eyedropper_active.load(Ordering::Relaxed) {
-                    break;
-                }
-                unsafe {
-                    if (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0 {
-                        let _ = app.emit("eyedropper-cancelled", true);
-                        break;
-                    }
-                    let mut pt = POINT::default();
-                    if GetCursorPos(&mut pt).is_ok() {
-                        let hdc = GetDC(None);
-                        if !hdc.is_invalid() {
-                            let color = GetPixel(hdc, pt.x, pt.y);
-                            let _ = ReleaseDC(None, hdc);
-                            let raw = color.0;
-                            if raw != 0xFFFFFFFF {
-                                let r = (raw & 0xFF) as u8;
-                                let g = ((raw >> 8) & 0xFF) as u8;
-                                let b = ((raw >> 16) & 0xFF) as u8;
-                                let hex = format!("#{:02X}{:02X}{:02X}", r, g, b);
-                                let clicked =
-                                    (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0;
-                                if clicked {
-                                    let _ = crate::clipboard_history::set_clipboard_text(&hex);
-                                    let _ = app.emit(
-                                        "eyedropper-color",
-                                        PickedColor {
-                                            hex,
-                                            r,
-                                            g,
-                                            b,
-                                            committed: true,
-                                        },
-                                    );
-                                    break;
-                                } else if hex != last_hex {
-                                    last_hex = hex.clone();
-                                    let _ = app.emit(
-                                        "eyedropper-color",
-                                        PickedColor {
-                                            hex,
-                                            r,
-                                            g,
-                                            b,
-                                            committed: false,
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-                thread::sleep(Duration::from_millis(24));
-            }
+/// Native Windows file picker for custom Quick Action launchers (.exe / .lnk)
+pub fn pick_action_file() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Filter = 'Programs & Shortcuts (*.exe;*.lnk)|*.exe;*.lnk|All Files (*.*)|*.*'
+$d.Title = 'Select Program or Shortcut for Quick Action'
+if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    Write-Output $d.FileName
+}
+"#;
+        let out = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["-NoProfile", "-Sta", "-Command", script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(path))
         }
-        state.eyedropper_active.store(false, Ordering::SeqCst);
-    });
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(None)
+    }
+}
+
+/// Safely launches a user-configured .exe or .lnk shortcut
+pub fn launch_custom_action(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.exists() {
+        return Err(format!("Target not found: {}", path));
+    }
+    #[cfg(windows)]
+    {
+        let ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
+        if ext == "lnk" {
+            Command::new("cmd")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["/C", "start", "", &path])
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        } else {
+            let mut cmd = Command::new(&path);
+            if let Some(parent) = p.parent() {
+                cmd.current_dir(parent);
+            }
+            cmd.spawn().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Not supported on this platform".to_string())
+    }
 }
 
 pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityState>) {
-    // 1. Live audio peak meter for Media Visualizer (~25Hz only when visualizer view is visible)
+    // 1. Live audio peak meter (only runs when Media Visualizer is open & playing)
     let app_vis = app.clone();
     let state_vis = state.clone();
     thread::spawn(move || {
@@ -218,7 +195,7 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
             let mut meter: Option<IAudioMeterInformation> = None;
             loop {
                 if !state_vis.visualizer_active.load(Ordering::Relaxed) {
-                    thread::sleep(Duration::from_millis(250));
+                    thread::sleep(Duration::from_millis(320));
                     continue;
                 }
                 if meter.is_none() {
@@ -247,7 +224,7 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
         }
     });
 
-    // 2. Global hotkey (Alt + Space), Alt-hold Dodge detector, and Maximized foreground detector
+    // 2. Global hotkey (Alt + Space), Alt-hold Dodge detector, and Maximized detector
     thread::spawn(move || {
         let mut alt_space_was_down = false;
         let mut alt_was_down = false;
@@ -255,19 +232,17 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
         let mut max_tick = 0u32;
 
         loop {
-            thread::sleep(Duration::from_millis(32));
+            thread::sleep(Duration::from_millis(36));
             #[cfg(windows)]
             unsafe {
                 let alt_down = (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0;
                 let space_down = (GetAsyncKeyState(VK_SPACE.0 as i32) as u16 & 0x8000) != 0;
 
-                // Alt-hold dodge pass-through
                 if alt_down != alt_was_down {
                     alt_was_down = alt_down;
                     let _ = app.emit("alt-hold-changed", alt_down);
                 }
 
-                // Alt + Space global command bar trigger
                 if state.command_hotkey_enabled.load(Ordering::Relaxed) {
                     let combo = alt_down && space_down;
                     if combo && !alt_space_was_down {
@@ -276,7 +251,6 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
                     alt_space_was_down = combo;
                 }
 
-                // Maximized foreground window check (~2Hz)
                 max_tick += 1;
                 if max_tick >= 16 {
                     max_tick = 0;

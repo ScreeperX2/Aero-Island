@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import type { AppSettings } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { api, safeListen } from './lib/tauri';
 import { DynamicIsland } from './components/DynamicIsland';
-import { SettingsWindow } from './components/SettingsWindow';
+import { getAccentColor } from './components/IdleGlowPill';
+
+const LazySettingsWindow = React.lazy(() =>
+  import('./components/SettingsWindow').then((m) => ({ default: m.SettingsWindow })),
+);
 
 function isSettingsRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -20,14 +24,7 @@ export function App() {
     root.dataset.theme = settings.theme;
     root.style.setProperty('--aero-opacity', String(settings.opacity));
     root.style.setProperty('--aero-blur', `${settings.blurIntensity}px`);
-
-    const accent =
-      settings.idleGlowMode === 'solid'
-        ? settings.idleGlowSolidColor || '#FF3E8E'
-        : settings.idleGlowMode === 'custom-gradient'
-          ? settings.idleGlowColor2 || settings.idleGlowColor1 || '#FF3E8E'
-          : '#FF3E8E'; // GTA 6 Sunset signature accent
-    root.style.setProperty('--aero-accent', accent);
+    root.style.setProperty('--aero-accent', getAccentColor(settings));
   }, [
     settings.theme,
     settings.opacity,
@@ -38,7 +35,6 @@ export function App() {
     settings.idleGlowColor2,
   ]);
 
-  // Load persisted settings & subscribe to live updates across both windows / tray
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     (async () => {
@@ -53,13 +49,31 @@ export function App() {
     };
   }, []);
 
+  const saveTimerRef = React.useRef<number | null>(null);
+  const pendingRef = React.useRef<AppSettings | null>(null);
+
   const handleUpdate = useCallback((next: AppSettings) => {
     setSettings(next);
-    api.updateSettings(next).catch(() => {});
+    pendingRef.current = next;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      const toSave = pendingRef.current;
+      pendingRef.current = null;
+      saveTimerRef.current = null;
+      if (toSave) {
+        api.updateSettings(toSave).catch(() => {});
+      }
+    }, 120);
   }, []);
 
   if (settingsView) {
-    return <SettingsWindow settings={settings} onUpdate={handleUpdate} />;
+    return (
+      <Suspense fallback={null}>
+        <LazySettingsWindow settings={settings} onUpdate={handleUpdate} />
+      </Suspense>
+    );
   }
 
   return <DynamicIsland settings={settings} onUpdateSettings={handleUpdate} />;

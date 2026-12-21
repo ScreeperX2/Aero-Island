@@ -9,12 +9,24 @@ pub enum ThemeId {
     LiquidGlass,
     FrostedWhite,
     ObsidianBlack,
+    DrDoom,
+    NightSky,
+    Minecraft,
 }
 
 impl Default for ThemeId {
     fn default() -> Self {
         Self::LiquidGlass
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomQuickAction {
+    pub id: String,
+    pub name: String,
+    pub emoji: String,
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +48,10 @@ pub struct ModuleToggles {
     pub scratchpad: bool,
     #[serde(default = "default_true")]
     pub utilities: bool,
+    #[serde(default = "default_true")]
+    pub playlists: bool,
+    #[serde(default = "default_true")]
+    pub whatsapp_quick_reply: bool,
 }
 
 fn default_true() -> bool {
@@ -96,6 +112,8 @@ impl Default for ModuleToggles {
             clipboard: true,
             scratchpad: true,
             utilities: true,
+            playlists: true,
+            whatsapp_quick_reply: true,
         }
     }
 }
@@ -107,6 +125,7 @@ pub struct AppSettings {
     pub opacity: f32,
     pub blur_intensity: u32,
     pub always_on_top: bool,
+    #[serde(default = "default_true")]
     pub auto_start: bool,
     pub click_through: bool,
     pub fluid_animations: bool,
@@ -123,6 +142,10 @@ pub struct AppSettings {
     pub razor_line_mode: String, // "auto" | "always" | "off"
     #[serde(default = "default_idle_line_style")]
     pub idle_line_style: String, // "auto" | "white" | "black"
+    #[serde(default = "default_true")]
+    pub living_idle_mode: bool,
+    #[serde(default = "default_true")]
+    pub show_weather: bool,
     #[serde(default = "default_true")]
     pub idle_glow_enabled: bool,
     #[serde(default = "default_idle_glow_mode")]
@@ -143,16 +166,18 @@ pub struct AppSettings {
     pub dodge_mode: String, // "ghost" | "slide"
     #[serde(default = "default_true")]
     pub command_hotkey_enabled: bool,
+    #[serde(default)]
+    pub custom_actions: Vec<CustomQuickAction>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme: ThemeId::LiquidGlass,
-            opacity: 0.68,
+            opacity: 0.72,
             blur_intensity: 28,
             always_on_top: true,
-            auto_start: false,
+            auto_start: true,
             click_through: false,
             fluid_animations: true,
             auto_hide_fullscreen: true,
@@ -165,6 +190,8 @@ impl Default for AppSettings {
             break_minutes: 5,
             razor_line_mode: "always".to_string(),
             idle_line_style: "auto".to_string(),
+            living_idle_mode: true,
+            show_weather: true,
             idle_glow_enabled: true,
             idle_glow_mode: "sunset".to_string(),
             idle_glow_solid_color: "#FF3E8E".to_string(),
@@ -175,6 +202,7 @@ impl Default for AppSettings {
             idle_glow_speed: "normal".to_string(),
             dodge_mode: "ghost".to_string(),
             command_hotkey_enabled: true,
+            custom_actions: Vec::new(),
         }
     }
 }
@@ -205,14 +233,18 @@ pub fn save_scratchpad(app: &AppHandle, content: &str) -> Result<(), String> {
     fs::write(scratchpad_path(app), content).map_err(|e| e.to_string())
 }
 
-pub fn load_settings(app: &AppHandle) -> AppSettings {
+/// Returns (settings, is_first_run)
+pub fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
     let path = settings_path(app);
+    if !path.exists() {
+        return (AppSettings::default(), true);
+    }
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(parsed) = serde_json::from_str::<AppSettings>(&raw) {
-            return parsed;
+            return (parsed, false);
         }
     }
-    AppSettings::default()
+    (AppSettings::default(), false)
 }
 
 pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {

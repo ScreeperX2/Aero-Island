@@ -7,6 +7,19 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Hidden SVG directional motion blur filter (mutated directly via rAF — zero React re-renders) -->
+    <svg
+      width="0"
+      height="0"
+      style="position: fixed; pointer-events: none; overflow: hidden"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="aero-motion-blur" x="-15%" y="-15%" width="130%" height="130%">
+          <feGaussianBlur id="island-motion-blur" in="SourceGraphic" stdDeviation="0 0" />
+        </filter>
+      </defs>
+    </svg>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

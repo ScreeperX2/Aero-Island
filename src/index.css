@@ -132,6 +132,103 @@
   --settings-bg: rgba(9, 9, 12, 0.94);
 }
 
+/* Signature Theme: Dr. Doom (Avengers: Doomsday) */
+[data-theme="dr-doom"] {
+  --glass-bg-rgb: 20, 26, 23;
+  --aero-saturate: 160%;
+  --glass-border: rgba(148, 163, 184, 0.28);
+  --glass-border-strong: rgba(57, 211, 83, 0.55);
+  --glass-refraction: linear-gradient(
+    180deg,
+    rgba(203, 213, 225, 0.16) 0%,
+    rgba(25, 135, 84, 0.08) 38%,
+    rgba(15, 81, 50, 0.05) 100%
+  );
+  --glass-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.8),
+    0 0 18px rgba(25, 135, 84, 0.2),
+    inset 0 1px 0 rgba(226, 232, 240, 0.28);
+  --text-primary: #eef6f0;
+  --text-secondary: rgba(209, 250, 229, 0.72);
+  --text-muted: rgba(167, 243, 208, 0.48);
+  --surface-subtle: rgba(15, 81, 50, 0.26);
+  --surface-hover: rgba(25, 135, 84, 0.34);
+  --slider-track: rgba(148, 163, 184, 0.22);
+  --slider-fill: #39d353;
+  --slider-thumb: #e2e8f0;
+  --ring-track: rgba(57, 211, 83, 0.16);
+  --dropzone-border: rgba(57, 211, 83, 0.4);
+  --settings-bg: rgba(14, 19, 17, 0.94);
+}
+
+/* Signature Theme: Night Sky (Twinkling Stars + Meteor Shower) */
+[data-theme="night-sky"] {
+  --glass-bg-rgb: 10, 15, 34;
+  --aero-saturate: 170%;
+  --glass-border: rgba(147, 197, 253, 0.2);
+  --glass-border-strong: rgba(129, 140, 248, 0.45);
+  --glass-refraction:
+    radial-gradient(1.5px 1.5px at 18% 26%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 42% 68%, rgba(191, 219, 254, 0.85), transparent),
+    radial-gradient(1px 1px at 76% 24%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 88% 72%, rgba(224, 231, 255, 0.78), transparent),
+    radial-gradient(1px 1px at 60% 42%, rgba(255, 255, 255, 0.75), transparent),
+    linear-gradient(180deg, rgba(17, 26, 58, 0.86) 0%, rgba(7, 11, 26, 0.92) 100%);
+  --glass-shadow:
+    0 18px 48px rgba(3, 6, 18, 0.82),
+    inset 0 1px 0 rgba(191, 219, 254, 0.2);
+  --text-primary: #f1f5ff;
+  --text-secondary: rgba(199, 210, 254, 0.72);
+  --text-muted: rgba(165, 180, 252, 0.48);
+  --surface-subtle: rgba(129, 140, 248, 0.14);
+  --surface-hover: rgba(129, 140, 248, 0.26);
+  --slider-track: rgba(148, 163, 184, 0.2);
+  --slider-fill: #818cf8;
+  --slider-thumb: #e0e7ff;
+  --ring-track: rgba(129, 140, 248, 0.18);
+  --dropzone-border: rgba(129, 140, 248, 0.36);
+  --settings-bg: rgba(8, 12, 28, 0.94);
+}
+
+/* Signature Theme: Minecraft (Block-inspired Emerald & Obsidian) */
+[data-theme="minecraft"] {
+  --glass-bg-rgb: 29, 29, 31;
+  --aero-saturate: 130%;
+  --glass-border: rgba(74, 222, 128, 0.36);
+  --glass-border-strong: rgba(56, 189, 248, 0.55);
+  --glass-refraction:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 4px,
+      transparent 4px,
+      transparent 8px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.02) 0px,
+      rgba(255, 255, 255, 0.02) 4px,
+      transparent 4px,
+      transparent 8px
+    ),
+    linear-gradient(180deg, rgba(46, 125, 50, 0.18) 0%, rgba(24, 24, 27, 0.92) 22%);
+  --glass-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.78),
+    inset 0 2px 0 rgba(134, 239, 172, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+  --text-primary: #f0fdf4;
+  --text-secondary: rgba(187, 247, 208, 0.76);
+  --text-muted: rgba(134, 239, 172, 0.5);
+  --surface-subtle: rgba(34, 197, 94, 0.13);
+  --surface-hover: rgba(34, 197, 94, 0.25);
+  --slider-track: rgba(255, 255, 255, 0.16);
+  --slider-fill: #22c55e;
+  --slider-thumb: #38bdf8;
+  --ring-track: rgba(34, 197, 94, 0.2);
+  --dropzone-border: rgba(74, 222, 128, 0.42);
+  --settings-bg: rgba(20, 22, 21, 0.95);
+}
+
 *,
 *::before,
 *::after {
@@ -153,6 +250,14 @@ body,
   user-select: none;
 }
 
+/* GPU-composited animation layer (zero layout thrashing in WebView2) */
+.aero-gpu-layer {
+  will-change: transform, opacity, filter;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style;
+}
+
 /* Signature AeroIsland frosted glass surface */
 .aero-glass {
   position: relative;
@@ -163,7 +268,9 @@ body,
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   color: var(--text-primary);
-  will-change: transform, width, height, border-radius;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 .aero-glass-btn {
@@ -441,9 +548,114 @@ input[type="range"].aero-slider:focus-visible {
   gap: 6px;
 }
 
+/* Lightweight single-layer feathered optical bloom (cuts GPU-process RAM massively vs 4x blur textures!) */
+.aero-bloom-layer {
+  position: absolute;
+  inset: -7px;
+  border-radius: calc(var(--glow-radius, 12px) + 7px);
+  background-image: var(--glow-linear);
+  background-size: 320% 320%;
+  animation: aero-glow-slide var(--glow-duration, 9s) ease infinite;
+  pointer-events: none;
+  transform: translateZ(0);
+  will-change: background-position;
+  filter: blur(calc(13px * var(--glow-intensity, 1)));
+  opacity: min(0.85, calc(0.62 * var(--glow-intensity, 1)));
+  z-index: -2;
+}
+
+/* Dedicated lane patrol animation — character NEVER overlaps the clock or weather! */
+@keyframes aero-lane-walk {
+  0% {
+    transform: translateX(-14px) scaleX(1);
+  }
+  46% {
+    transform: translateX(14px) scaleX(1);
+  }
+  50% {
+    transform: translateX(14px) scaleX(-1);
+  }
+  96% {
+    transform: translateX(-14px) scaleX(-1);
+  }
+  100% {
+    transform: translateX(-14px) scaleX(1);
+  }
+}
+
+.aero-lane-walker {
+  animation: aero-lane-walk 5.2s linear infinite;
+}
+
+/* Front-facing gentle patrol for Dr. Doom (no mirror flip!) */
+@keyframes aero-doom-patrol {
+  0%, 100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+.aero-doom-patrol {
+  animation: aero-doom-patrol 5.6s ease-in-out infinite;
+}
+
+@keyframes aero-meteor-streak {
+  0%, 72% {
+    opacity: 0;
+    transform: translate(-30px, -10px) rotate(22deg) scaleX(0.3);
+  }
+  78% {
+    opacity: 0.95;
+    transform: translate(10px, 4px) rotate(22deg) scaleX(1);
+  }
+  90%, 100% {
+    opacity: 0;
+    transform: translate(78px, 28px) rotate(22deg) scaleX(0.4);
+  }
+}
+
+.aero-meteor {
+  position: absolute;
+  width: 28px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(224, 231, 255, 0.95), #ffffff);
+  box-shadow: 0 0 6px rgba(191, 219, 254, 0.85);
+  animation: aero-meteor-streak 5.8s ease-out infinite;
+  pointer-events: none;
+}
+
+.aero-meteor-2 {
+  animation-delay: 2.9s;
+  animation-duration: 7.2s;
+  top: 2px;
+  left: 38%;
+}
+
+/* Minecraft block-sharp styling accent */
+[data-theme="minecraft"] .aero-glass-btn {
+  border-radius: 6px !important;
+}
+
+[data-theme="minecraft"] .aero-icon-tab {
+  border-radius: 5px !important;
+}
+
+/* Pause animations cleanly when hidden/fullscreen */
+.aero-paused *,
+.aero-paused *::before,
+.aero-paused *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aero-glow-frame::before,
-  .aero-glow-frame::after {
+  .aero-glow-frame::after,
+  .aero-bloom-layer,
+  .aero-walker,
+  .aero-meteor {
     animation: none;
   }
 }

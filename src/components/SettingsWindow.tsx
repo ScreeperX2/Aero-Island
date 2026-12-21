@@ -1,21 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { emit } from '@tauri-apps/api/event';
 import {
+  ArrowDown,
+  ArrowUp,
   BatteryCharging,
   Bell,
   Bluetooth,
   Check,
   Clock,
   FolderOpen,
+  MessageCircle,
   Monitor,
   Music,
+  Plus,
   Sliders,
   Sparkles,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
 import type {
   AppSettings,
+  CustomQuickAction,
   DodgeMode,
   IdleGlowMode,
   IdleGlowSpeed,
@@ -65,11 +71,42 @@ const THEMES: Array<{
     border: 'rgba(255,255,255,0.16)',
     dot: '#38bdf8',
   },
+  {
+    id: 'dr-doom',
+    name: 'Dr. Doom',
+    subtitle: 'Doomsday',
+    bg: 'linear-gradient(145deg, #1b2420 0%, #0f5132 58%, #09120e 100%)',
+    border: 'rgba(57,211,83,0.48)',
+    dot: '#39d353',
+  },
+  {
+    id: 'night-sky',
+    name: 'Night Sky',
+    subtitle: 'Starlight',
+    bg: 'linear-gradient(160deg, #111a3a 0%, #070b1a 100%)',
+    border: 'rgba(129,140,248,0.42)',
+    dot: '#818cf8',
+  },
+  {
+    id: 'minecraft',
+    name: 'Minecraft',
+    subtitle: 'Creeper',
+    bg: 'linear-gradient(180deg, #2e7d32 0%, #1c1f1d 42%, #111211 100%)',
+    border: 'rgba(74,222,128,0.45)',
+    dot: '#4ade80',
+  },
 ];
+
+const EMOJI_PRESETS = ['📸', '😎', '🎞️', '👾', '🕹️', '🎮', '🎳', '🎲', '⚡', '🛠️', '🎵', '📁', '💻', '🚀', '🔥', '🎨'];
 
 export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpdate }) => {
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
+  // Quick Action Creator state
+  const [newName, setNewName] = useState('');
+  const [newEmoji, setNewEmoji] = useState('⚡');
+  const [newPath, setNewPath] = useState('');
 
   useEffect(() => {
     api.getMonitors().then(setMonitors).catch(() => {});
@@ -90,6 +127,31 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
     if (isTauri()) {
       await emit('preview-popup', payload);
     }
+  };
+
+  const addCustomAction = () => {
+    if (!newName.trim() || !newPath.trim()) return;
+    const next: CustomQuickAction = {
+      id: `act-${Date.now()}`,
+      name: newName.trim(),
+      emoji: newEmoji.trim() || '⚡',
+      path: newPath.trim(),
+    };
+    patch({ customActions: [...settings.customActions, next] });
+    setNewName('');
+    setNewPath('');
+  };
+
+  const moveAction = (index: number, dir: -1 | 1) => {
+    const arr = [...settings.customActions];
+    const target = index + dir;
+    if (target < 0 || target >= arr.length) return;
+    [arr[index], arr[target]] = [arr[target], arr[index]];
+    patch({ customActions: arr });
+  };
+
+  const removeAction = (id: string) => {
+    patch({ customActions: settings.customActions.filter((a) => a.id !== id) });
   };
 
   return (
@@ -116,7 +178,7 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
           <div>
             <h1 className="text-[15px] font-semibold leading-tight">AeroIsland Settings</h1>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Dynamic Island for Windows 11 · v1.1.0
+              Dynamic Island for Windows 11
             </p>
           </div>
         </div>
@@ -132,9 +194,9 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
 
       {/* Scrollable Body */}
       <main className="flex-1 overflow-y-auto aero-scroll px-5 py-4 flex flex-col gap-5">
-        {/* Visual 3-Card Theme Switcher */}
+        {/* Visual 6-Card Theme Switcher */}
         <section>
-          <SectionTitle icon={<Sparkles className="w-3.5 h-3.5" />} title="Appearance Theme" />
+          <SectionTitle icon={<Sparkles className="w-3.5 h-3.5" />} title="Signature Themes" />
           <div className="grid grid-cols-3 gap-2.5 mt-2.5">
             {THEMES.map((t) => {
               const active = settings.theme === t.id;
@@ -142,37 +204,36 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => patch({ theme: t.id })}
+                  onClick={() => patch({ theme: t.id, idleGlowMode: 'sunset' })}
                   className="group relative flex flex-col items-center gap-2 p-2.5 rounded-2xl transition-all cursor-pointer text-center"
                   style={{
                     background: active ? 'var(--surface-hover)' : 'var(--surface-subtle)',
-                    border: `1.5px solid ${active ? '#3b82f6' : 'var(--glass-border)'}`,
-                    boxShadow: active ? '0 0 18px rgba(59,130,246,0.22)' : 'none',
+                    border: `1.5px solid ${active ? 'var(--aero-accent)' : 'var(--glass-border)'}`,
                   }}
                 >
                   <div
-                    className="w-full h-[46px] rounded-xl flex items-center justify-center relative overflow-hidden"
+                    className="w-full h-[42px] rounded-xl flex items-center justify-center relative overflow-hidden"
                     style={{
                       background: t.bg,
                       border: `1px solid ${t.border}`,
-                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28)',
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
                     }}
                   >
-                    <div className="w-12 h-3.5 rounded-full bg-black/50 flex items-center justify-end px-1">
+                    <div className="w-11 h-3 rounded-full bg-black/50 flex items-center justify-end px-1">
                       <span
                         className="w-1.5 h-1.5 rounded-full"
                         style={{ backgroundColor: t.dot, boxShadow: `0 0 6px ${t.dot}` }}
                       />
                     </div>
                     {active && (
-                      <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-blue-500 text-white grid place-items-center">
+                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-blue-500 text-white grid place-items-center">
                         <Check className="w-2.5 h-2.5" strokeWidth={3} />
                       </span>
                     )}
                   </div>
                   <div>
-                    <div className="text-[12px] font-semibold leading-tight">{t.name}</div>
-                    <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-[11.5px] font-semibold leading-tight">{t.name}</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                       {t.subtitle}
                     </div>
                   </div>
@@ -185,71 +246,64 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
             className="mt-3 p-3.5 rounded-2xl flex flex-col gap-3"
             style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
           >
-            <SliderRow
-              id="opacity-slider"
-              label="Glass Opacity"
-              valueText={`${Math.round(settings.opacity * 100)}%`}
-              min={25}
-              max={98}
-              value={Math.round(settings.opacity * 100)}
-              onChange={(v) => patch({ opacity: Number((v / 100).toFixed(2)) })}
-            />
-            <SliderRow
-              id="blur-slider"
-              label="Blur Intensity"
-              valueText={`${settings.blurIntensity}px`}
-              min={8}
-              max={48}
-              value={settings.blurIntensity}
-              onChange={(v) => patch({ blurIntensity: v })}
-            />
+            <SliderRow id="opacity-slider" label="Glass Opacity" valueText={`${Math.round(settings.opacity * 100)}%`} min={25} max={98} value={Math.round(settings.opacity * 100)} onChange={(v) => patch({ opacity: Number((v / 100).toFixed(2)) })} />
+            <SliderRow id="blur-slider" label="Blur Intensity" valueText={`${settings.blurIntensity}px`} min={8} max={48} value={settings.blurIntensity} onChange={(v) => patch({ blurIntensity: v })} />
           </div>
         </section>
 
-        {/* Idle Glow (GTA 6 Sunset Matte Black Pill) */}
+        {/* Idle Glow & Living Idle Pill */}
         <section>
-          <SectionTitle icon={<Sparkles className="w-3.5 h-3.5" />} title="Idle Glow" />
+          <SectionTitle icon={<Sparkles className="w-3.5 h-3.5" />} title="Idle Glow & Living Pill" />
           <div
             className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3.5"
             style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
           >
-            {/* Live Preview of the matte black pill */}
             <div
-              className="w-full py-5 rounded-2xl flex items-center justify-center"
+              className="w-full py-7 rounded-2xl flex items-center justify-center overflow-hidden"
               style={{ background: 'rgba(8, 9, 12, 0.55)', border: '1px solid rgba(255,255,255,0.06)' }}
             >
-              <IdleGlowPill settings={settings} width={148} height={19} />
+              <IdleGlowPill
+                settings={settings}
+                width={settings.livingIdleMode ? 190 : 148}
+                height={settings.livingIdleMode ? 26 : 22}
+                showLivingContent={settings.livingIdleMode}
+                clockText="10:42 AM"
+                weatherText={settings.showWeather ? '⛅ 24°' : null}
+              />
             </div>
 
             <ToggleSwitch
+              id="tog-living-idle"
+              label="Living Idle Mode"
+              description="Show clock, weather, and animated theme characters (off = pure matte bar)"
+              checked={settings.livingIdleMode}
+              onChange={(v) => patch({ livingIdleMode: v })}
+            />
+            {settings.livingIdleMode && (
+              <ToggleSwitch
+                id="tog-weather"
+                label="Live Weather (Open-Meteo)"
+                description="Auto-hidden silently when offline"
+                checked={settings.showWeather}
+                onChange={(v) => patch({ showWeather: v })}
+              />
+            )}
+            <ToggleSwitch
               id="tog-idle-glow"
-              label="Neon Rim Glow"
-              description="Smooth flowing border glow around the matte-black idle pill"
+              label="Feathered Neon Rim Glow"
+              description="Multi-layer soft optical light spread around the Island border"
               checked={settings.idleGlowEnabled}
               onChange={(v) => patch({ idleGlowEnabled: v })}
             />
 
-            {/* Mode Presets */}
             <div className="flex flex-col gap-1.5">
               <div className="text-[12.5px] font-medium">Glow Preset</div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    {
-                      id: 'sunset',
-                      label: 'GTA 6 Sunset',
-                      swatch: 'linear-gradient(90deg, #FFBE55, #FF7A33, #FF3E8E, #4B4BFF)',
-                    },
-                    {
-                      id: 'solid',
-                      label: 'Solid Color',
-                      swatch: settings.idleGlowSolidColor,
-                    },
-                    {
-                      id: 'custom-gradient',
-                      label: 'Custom 3-Color',
-                      swatch: `linear-gradient(90deg, ${settings.idleGlowColor1}, ${settings.idleGlowColor2}, ${settings.idleGlowColor3})`,
-                    },
+                    { id: 'sunset', label: 'Theme / GTA 6', swatch: 'linear-gradient(90deg, #FFBE55, #FF7A33, #FF3E8E, #4B4BFF)' },
+                    { id: 'solid', label: 'Solid Color', swatch: settings.idleGlowSolidColor },
+                    { id: 'custom-gradient', label: 'Custom 3-Color', swatch: `linear-gradient(90deg, ${settings.idleGlowColor1}, ${settings.idleGlowColor2}, ${settings.idleGlowColor3})` },
                   ] as Array<{ id: IdleGlowMode; label: string; swatch: string }>
                 ).map((preset) => {
                   const active = settings.idleGlowMode === preset.id;
@@ -261,13 +315,10 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
                       className="flex flex-col items-center gap-1.5 p-2 rounded-xl text-[11px] font-semibold cursor-pointer transition-all"
                       style={{
                         background: active ? 'var(--surface-hover)' : 'rgba(0,0,0,0.16)',
-                        border: `1.5px solid ${active ? '#FF3E8E' : 'var(--glass-border)'}`,
+                        border: `1.5px solid ${active ? 'var(--aero-accent)' : 'var(--glass-border)'}`,
                       }}
                     >
-                      <span
-                        className="w-full h-2.5 rounded-full"
-                        style={{ background: preset.swatch }}
-                      />
+                      <span className="w-full h-2.5 rounded-full" style={{ background: preset.swatch }} />
                       <span>{preset.label}</span>
                     </button>
                   );
@@ -275,72 +326,145 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
               </div>
             </div>
 
-            {/* Color pickers for Solid or Custom Gradient */}
             {settings.idleGlowMode === 'solid' && (
-              <ColorPickerRow
-                label="Glow Color"
-                value={settings.idleGlowSolidColor}
-                onChange={(v) => patch({ idleGlowSolidColor: v })}
-              />
+              <ColorPickerRow label="Glow Color" value={settings.idleGlowSolidColor} onChange={(v) => patch({ idleGlowSolidColor: v })} />
             )}
 
             {settings.idleGlowMode === 'custom-gradient' && (
               <div className="grid grid-cols-3 gap-2">
-                <ColorSwatchInput
-                  label="Start"
-                  value={settings.idleGlowColor1}
-                  onChange={(v) => patch({ idleGlowColor1: v })}
-                />
-                <ColorSwatchInput
-                  label="Middle"
-                  value={settings.idleGlowColor2}
-                  onChange={(v) => patch({ idleGlowColor2: v })}
-                />
-                <ColorSwatchInput
-                  label="End"
-                  value={settings.idleGlowColor3}
-                  onChange={(v) => patch({ idleGlowColor3: v })}
-                />
+                <ColorSwatchInput label="Start" value={settings.idleGlowColor1} onChange={(v) => patch({ idleGlowColor1: v })} />
+                <ColorSwatchInput label="Middle" value={settings.idleGlowColor2} onChange={(v) => patch({ idleGlowColor2: v })} />
+                <ColorSwatchInput label="End" value={settings.idleGlowColor3} onChange={(v) => patch({ idleGlowColor3: v })} />
               </div>
             )}
 
-            {/* Glow Intensity / Bloom */}
-            <SliderRow
-              id="glow-intensity"
-              label="Glow Intensity / Bloom"
-              valueText={`${Math.round(settings.idleGlowIntensity * 100)}%`}
-              min={20}
-              max={160}
-              step={5}
-              value={Math.round(settings.idleGlowIntensity * 100)}
-              onChange={(v) => patch({ idleGlowIntensity: Number((v / 100).toFixed(2)) })}
-            />
+            <SliderRow id="glow-intensity" label="Glow Intensity / Bloom" valueText={`${Math.round(settings.idleGlowIntensity * 100)}%`} min={20} max={160} step={5} value={Math.round(settings.idleGlowIntensity * 100)} onChange={(v) => patch({ idleGlowIntensity: Number((v / 100).toFixed(2)) })} />
 
-            {/* Rotation Speed */}
             <div className="flex flex-col gap-1.5">
               <div className="text-[12.5px] font-medium">Flow Speed</div>
               <div className="grid grid-cols-4 gap-1 p-1 rounded-xl" style={{ background: 'rgba(0,0,0,0.18)' }}>
-                {(
-                  [
-                    { id: 'slow', label: 'Slow' },
-                    { id: 'normal', label: 'Normal' },
-                    { id: 'fast', label: 'Fast' },
-                    { id: 'static', label: 'Static' },
-                  ] as Array<{ id: IdleGlowSpeed; label: string }>
-                ).map((spd) => (
+                {(['slow', 'normal', 'fast', 'static'] as IdleGlowSpeed[]).map((spd) => (
                   <button
-                    key={spd.id}
+                    key={spd}
                     type="button"
-                    onClick={() => patch({ idleGlowSpeed: spd.id })}
-                    className="py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors"
+                    onClick={() => patch({ idleGlowSpeed: spd })}
+                    className="py-1 rounded-lg text-[11px] font-semibold capitalize cursor-pointer transition-colors"
                     style={{
-                      background: settings.idleGlowSpeed === spd.id ? 'var(--surface-hover)' : 'transparent',
-                      color: settings.idleGlowSpeed === spd.id ? 'var(--text-primary)' : 'var(--text-muted)',
+                      background: settings.idleGlowSpeed === spd ? 'var(--surface-hover)' : 'transparent',
+                      color: settings.idleGlowSpeed === spd ? 'var(--text-primary)' : 'var(--text-muted)',
                     }}
                   >
-                    {spd.label}
+                    {spd}
                   </button>
                 ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Custom Quick Actions Launcher Manager */}
+        <section>
+          <SectionTitle icon={<Plus className="w-3.5 h-3.5" />} title="Custom Quick Actions (.exe / .lnk)" />
+          <div
+            className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3"
+            style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
+          >
+            {/* Existing launchers */}
+            {settings.customActions.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                {settings.customActions.map((act, idx) => (
+                  <div key={act.id} className="flex items-center gap-2 p-2 rounded-xl" style={{ background: 'rgba(0,0,0,0.18)' }}>
+                    <span className="text-[16px] w-7 text-center">{act.emoji}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-semibold truncate">{act.name}</div>
+                      <div className="text-[10px] truncate opacity-55">{act.path}</div>
+                    </div>
+                    <button type="button" title="Move up" onClick={() => moveAction(idx, -1)} className="aero-glass-btn w-6 h-6 rounded-full grid place-items-center cursor-pointer">
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button type="button" title="Move down" onClick={() => moveAction(idx, 1)} className="aero-glass-btn w-6 h-6 rounded-full grid place-items-center cursor-pointer">
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                    <button type="button" title="Delete" onClick={() => removeAction(act.id)} className="aero-glass-btn w-6 h-6 rounded-full grid place-items-center cursor-pointer text-rose-400">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Add new launcher */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newEmoji}
+                  onChange={(e) => setNewEmoji(e.target.value)}
+                  maxLength={4}
+                  aria-label="Emoji icon"
+                  className="w-11 text-center rounded-xl py-1.5 text-[15px] outline-none"
+                  style={{ background: 'rgba(0,0,0,0.22)', border: '1px solid var(--glass-border)' }}
+                />
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Shortcut name (e.g. OBS, VS Code)"
+                  className="flex-1 rounded-xl px-3 py-1.5 text-[12px] outline-none"
+                  style={{ background: 'rgba(0,0,0,0.22)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {EMOJI_PRESETS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => setNewEmoji(em)}
+                    className="w-7 h-7 rounded-lg grid place-items-center text-[14px] cursor-pointer transition-transform hover:scale-110"
+                    style={{
+                      background: newEmoji === em ? 'color-mix(in srgb, var(--aero-accent) 28%, transparent)' : 'rgba(0,0,0,0.16)',
+                      border: `1px solid ${newEmoji === em ? 'var(--aero-accent)' : 'transparent'}`,
+                    }}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newPath}
+                  onChange={(e) => setNewPath(e.target.value)}
+                  placeholder="Path to .exe or .lnk"
+                  className="flex-1 rounded-xl px-3 py-1.5 text-[11.5px] outline-none"
+                  style={{ background: 'rgba(0,0,0,0.22)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const picked = await api.pickActionFile();
+                    if (picked) {
+                      setNewPath(picked);
+                      if (!newName.trim()) {
+                        const base = picked.split(/[/\\]/).pop()?.replace(/\.(exe|lnk)$/i, '') ?? '';
+                        setNewName(base);
+                      }
+                    }
+                  }}
+                  className="aero-glass-btn px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" /> Browse
+                </button>
+                <button
+                  type="button"
+                  onClick={addCustomAction}
+                  disabled={!newName.trim() || !newPath.trim()}
+                  className="aero-glass-btn px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer disabled:opacity-40"
+                >
+                  Add
+                </button>
               </div>
             </div>
           </div>
@@ -349,13 +473,9 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
         {/* Smart Browser-Tab Avoidance & Position */}
         <section>
           <SectionTitle icon={<Monitor className="w-3.5 h-3.5" />} title="Tab Avoidance & Position" />
-          <div
-            className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3.5"
-            style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
-          >
-            {/* Razor-Line Mode */}
+          <div className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3.5" style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}>
             <div className="flex flex-col gap-1.5">
-              <div className="text-[12.5px] font-medium">Razor-Line Peek Mode</div>
+              <div className="text-[12.5px] font-medium">Idle Pill Mode</div>
               <div className="grid grid-cols-3 gap-1 p-1 rounded-xl" style={{ background: 'rgba(0,0,0,0.18)' }}>
                 {(
                   [
@@ -378,12 +498,8 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
                   </button>
                 ))}
               </div>
-              <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                Collapses to the sleek text-free glowing black pill when idle so browser tabs stay unobstructed.
-              </span>
             </div>
 
-            {/* Alt-Hold Dodge Mode */}
             <div className="flex flex-col gap-1.5">
               <div className="text-[12.5px] font-medium">Hold Alt Dodge Behavior</div>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl" style={{ background: 'rgba(0,0,0,0.18)' }}>
@@ -409,47 +525,17 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
               </div>
             </div>
 
-            <SliderRow
-              id="offset-slider"
-              label="Top Edge Offset"
-              valueText={`${settings.topOffset}px`}
-              min={0}
-              max={64}
-              value={settings.topOffset}
-              onChange={(v) => patch({ topOffset: v })}
-            />
+            <SliderRow id="offset-slider" label="Top Edge Offset" valueText={`${settings.topOffset}px`} min={0} max={64} value={settings.topOffset} onChange={(v) => patch({ topOffset: v })} />
 
-            {/* Horizontal Position + Snap Presets */}
             <div className="flex flex-col gap-1.5">
-              <SliderRow
-                id="hoffset-slider"
-                label="Horizontal Position"
-                valueText={settings.horizontalOffset === 0 ? 'Center' : `${settings.horizontalOffset}px`}
-                min={-550}
-                max={550}
-                step={5}
-                value={settings.horizontalOffset}
-                onChange={(v) => patch({ horizontalOffset: v })}
-              />
+              <SliderRow id="hoffset-slider" label="Horizontal Position" valueText={settings.horizontalOffset === 0 ? 'Center' : `${settings.horizontalOffset}px`} min={-550} max={550} step={5} value={settings.horizontalOffset} onChange={(v) => patch({ horizontalOffset: v })} />
               <div className="grid grid-cols-3 gap-1.5">
-                {[
-                  { label: 'Left', val: -420 },
-                  { label: 'Center', val: 0 },
-                  { label: 'Right', val: 420 },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => patch({ horizontalOffset: preset.val })}
-                    className="aero-glass-btn py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
-                  >
+                {[{ label: 'Left', val: -420 }, { label: 'Center', val: 0 }, { label: 'Right', val: 420 }].map((preset) => (
+                  <button key={preset.label} type="button" onClick={() => patch({ horizontalOffset: preset.val })} className="aero-glass-btn py-1 rounded-lg text-[11px] font-semibold cursor-pointer">
                     {preset.label}
                   </button>
                 ))}
               </div>
-              <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                Tip: Hold <kbd className="px-1 rounded bg-white/10">Ctrl</kbd> and drag the pill to reposition directly.
-              </span>
             </div>
 
             {monitors.length > 0 && (
@@ -457,8 +543,7 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
                 <div className="flex items-center justify-between text-[12.5px]">
                   <span className="font-medium">Target Monitor</span>
                   <span style={{ color: 'var(--text-muted)' }}>
-                    {monitors[settings.monitorIndex]?.width ?? 1920}×
-                    {monitors[settings.monitorIndex]?.height ?? 1080}
+                    {monitors[settings.monitorIndex]?.width ?? 1920}×{monitors[settings.monitorIndex]?.height ?? 1080}
                   </span>
                 </div>
                 <select
@@ -466,16 +551,11 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
                   value={settings.monitorIndex}
                   onChange={(e) => patch({ monitorIndex: Number(e.target.value) })}
                   className="w-full rounded-xl px-3 py-2 text-[12.5px] outline-none cursor-pointer"
-                  style={{
-                    background: 'rgba(0,0,0,0.2)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--glass-border)',
-                  }}
+                  style={{ background: 'rgba(0,0,0,0.2)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
                 >
                   {monitors.map((m) => (
                     <option key={m.index} value={m.index} className="bg-zinc-900 text-white">
-                      Display {m.index + 1} — {m.width}×{m.height}
-                      {m.isPrimary ? ' (Primary)' : ''}
+                      Display {m.index + 1} — {m.width}×{m.height}{m.isPrimary ? ' (Primary)' : ''}
                     </option>
                   ))}
                 </select>
@@ -487,243 +567,70 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
         {/* Window Behavior Toggles */}
         <section>
           <SectionTitle icon={<Sliders className="w-3.5 h-3.5" />} title="Window & Behavior" />
-          <div
-            className="mt-2 px-3.5 py-1 rounded-2xl divide-y divide-white/8"
-            style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
-          >
-            <ToggleSwitch
-              id="tog-aot"
-              label="Always on Top"
-              description="Keep AeroIsland floating above open apps"
-              checked={settings.alwaysOnTop}
-              onChange={(v) => patch({ alwaysOnTop: v })}
-            />
-            <ToggleSwitch
-              id="tog-autostart"
-              label="Auto-Start with Windows"
-              description="Launch silently to the system tray at login"
-              checked={settings.autoStart}
-              onChange={(v) => patch({ autoStart: v })}
-            />
-            <ToggleSwitch
-              id="tog-clickthrough"
-              label="Click-Through Lock"
-              description="Pass all mouse clicks through the pill itself"
-              checked={settings.clickThrough}
-              onChange={(v) => patch({ clickThrough: v })}
-            />
-            <ToggleSwitch
-              id="tog-anim"
-              label="Fluid Animations"
-              description="iOS-style spring physics for morphing states"
-              checked={settings.fluidAnimations}
-              onChange={(v) => patch({ fluidAnimations: v })}
-            />
-            <ToggleSwitch
-              id="tog-fs"
-              label="Auto-Hide in Fullscreen"
-              description="Hide smoothly during fullscreen games & videos"
-              checked={settings.autoHideFullscreen}
-              onChange={(v) => patch({ autoHideFullscreen: v })}
-            />
-            <ToggleSwitch
-              id="tog-hotkey"
-              label="Command Bar Hotkey (Alt + Space)"
-              description="Open quick actions bar from anywhere"
-              checked={settings.commandHotkeyEnabled}
-              onChange={(v) => patch({ commandHotkeyEnabled: v })}
-            />
-            <ToggleSwitch
-              id="tog-secs"
-              label="Show Seconds in Clock"
-              description="Display live seconds on the idle pill"
-              checked={settings.showSeconds}
-              onChange={(v) => patch({ showSeconds: v })}
-            />
+          <div className="mt-2 px-3.5 py-1 rounded-2xl divide-y divide-white/8" style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}>
+            <ToggleSwitch id="tog-aot" label="Always on Top" description="Keep AeroIsland floating above open apps" checked={settings.alwaysOnTop} onChange={(v) => patch({ alwaysOnTop: v })} />
+            <ToggleSwitch id="tog-autostart" label="Auto-Start with Windows" description="Start silently to the tray / idle pill at login" checked={settings.autoStart} onChange={(v) => patch({ autoStart: v })} />
+            <ToggleSwitch id="tog-clickthrough" label="Click-Through Lock" description="Pass all mouse clicks through the pill itself" checked={settings.clickThrough} onChange={(v) => patch({ clickThrough: v })} />
+            <ToggleSwitch id="tog-anim" label="Fluid Animations" description="iOS-style spring physics for morphing states" checked={settings.fluidAnimations} onChange={(v) => patch({ fluidAnimations: v })} />
+            <ToggleSwitch id="tog-fs" label="Auto-Hide in Fullscreen" description="Hide smoothly during fullscreen games & videos" checked={settings.autoHideFullscreen} onChange={(v) => patch({ autoHideFullscreen: v })} />
+            <ToggleSwitch id="tog-hotkey" label="Command Bar Hotkey (Alt + Space)" description="Open quick actions bar from anywhere" checked={settings.commandHotkeyEnabled} onChange={(v) => patch({ commandHotkeyEnabled: v })} />
+            <ToggleSwitch id="tog-secs" label="Show Seconds in Clock" description="Display live seconds in the clock" checked={settings.showSeconds} onChange={(v) => patch({ showSeconds: v })} />
           </div>
         </section>
 
-        {/* Individual Modules */}
+        {/* Modules */}
         <section>
           <SectionTitle icon={<Music className="w-3.5 h-3.5" />} title="Modules" />
-          <div
-            className="mt-2 px-3.5 py-1 rounded-2xl divide-y divide-white/8"
-            style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
-          >
-            <ToggleSwitch
-              id="mod-media"
-              label="Now Playing (SMTC) + Visualizer"
-              description="Spotify, Brave, YouTube, VLC + Live Audio & Lyrics"
-              checked={settings.modules.media}
-              onChange={(v) => patchModule('media', v)}
-            />
-            <ToggleSwitch
-              id="mod-vol"
-              label="Volume & Brightness HUD"
-              description="Sleek slider pill when levels change"
-              checked={settings.modules.volumeBrightness}
-              onChange={(v) => patchModule('volumeBrightness', v)}
-            />
-            <ToggleSwitch
-              id="mod-bat"
-              label="Battery & Bluetooth Popups"
-              description="Charging ring & headset connect banners"
-              checked={settings.modules.batteryBluetooth}
-              onChange={(v) => patchModule('batteryBluetooth', v)}
-            />
-            <ToggleSwitch
-              id="mod-priv"
-              label="Mic & Camera Privacy Dots"
-              description="Glowing orange (Mic) & green (Camera) indicators"
-              checked={settings.modules.privacyDots}
-              onChange={(v) => patchModule('privacyDots', v)}
-            />
-            <ToggleSwitch
-              id="mod-stats"
-              label="System Monitor Mini-HUD"
-              description="Live CPU%, RAM%, GPU%, and Network throughput"
-              checked={settings.modules.systemMonitor}
-              onChange={(v) => patchModule('systemMonitor', v)}
-            />
-            <ToggleSwitch
-              id="mod-clip"
-              label="Clipboard History & Screenshots"
-              description="Snippets, links, Win+Shift+S captures with masking"
-              checked={settings.modules.clipboard}
-              onChange={(v) => patchModule('clipboard', v)}
-            />
-            <ToggleSwitch
-              id="mod-notes"
-              label="Quick Scratchpad"
-              description="Auto-saved Markdown/text sticky note tab"
-              checked={settings.modules.scratchpad}
-              onChange={(v) => patchModule('scratchpad', v)}
-            />
-            <ToggleSwitch
-              id="mod-utils"
-              label="Eyedropper & Mini Calculator"
-              description="Screen HEX picker and instant math bar"
-              checked={settings.modules.utilities}
-              onChange={(v) => patchModule('utilities', v)}
-            />
-            <ToggleSwitch
-              id="mod-timer"
-              label="Focus Timer & Pomodoro"
-              description="Countdown ring inside compact & split pill"
-              checked={settings.modules.timer}
-              onChange={(v) => patchModule('timer', v)}
-            />
-            <ToggleSwitch
-              id="mod-notif"
-              label="Notifications Mirror"
-              description="Mirror Windows toast notifications with quick reply"
-              checked={settings.modules.notifications}
-              onChange={(v) => patchModule('notifications', v)}
-            />
-            <ToggleSwitch
-              id="mod-shelf"
-              label="Dual Drop-Zone: Quick Share & Shelf"
-              description="Wi-Fi QR phone sharing + drag-out file shelf"
-              checked={settings.modules.fileShelf}
-              onChange={(v) => patchModule('fileShelf', v)}
-            />
+          <div className="mt-2 px-3.5 py-1 rounded-2xl divide-y divide-white/8" style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}>
+            <ToggleSwitch id="mod-media" label="Now Playing (SMTC) + Adaptive Glow" description="Spotify, VLC & WMP adapt outer glow to album art" checked={settings.modules.media} onChange={(v) => patchModule('media', v)} />
+            <ToggleSwitch id="mod-pl" label="Folder-Based Music Playlists" description="Scans subfolders inside Windows Music directory" checked={settings.modules.playlists} onChange={(v) => patchModule('playlists', v)} />
+            <ToggleSwitch id="mod-wa" label="WhatsApp Quick Reply" description="Inline chat toast for WhatsApp Desktop notifications" checked={settings.modules.whatsappQuickReply} onChange={(v) => patchModule('whatsappQuickReply', v)} />
+            <ToggleSwitch id="mod-vol" label="Volume & Brightness HUD" description="Sleek slider pill when levels change" checked={settings.modules.volumeBrightness} onChange={(v) => patchModule('volumeBrightness', v)} />
+            <ToggleSwitch id="mod-bat" label="Battery & Bluetooth Popups" description="Charging ring & headset connect banners" checked={settings.modules.batteryBluetooth} onChange={(v) => patchModule('batteryBluetooth', v)} />
+            <ToggleSwitch id="mod-priv" label="Mic & Camera Privacy Dots" description="Glowing orange (Mic) & green (Camera) indicators" checked={settings.modules.privacyDots} onChange={(v) => patchModule('privacyDots', v)} />
+            <ToggleSwitch id="mod-stats" label="System Monitor Mini-HUD" description="Live CPU%, RAM%, GPU%, and Network throughput" checked={settings.modules.systemMonitor} onChange={(v) => patchModule('systemMonitor', v)} />
+            <ToggleSwitch id="mod-clip" label="Clipboard History & Screenshots" description="Snippets, links, Win+Shift+S captures with masking" checked={settings.modules.clipboard} onChange={(v) => patchModule('clipboard', v)} />
+            <ToggleSwitch id="mod-notes" label="Quick Scratchpad" description="Auto-saved Markdown/text sticky note tab" checked={settings.modules.scratchpad} onChange={(v) => patchModule('scratchpad', v)} />
+            <ToggleSwitch id="mod-utils" label="Keypad Calculator" description="Compact tactile keypad with keyboard support" checked={settings.modules.utilities} onChange={(v) => patchModule('utilities', v)} />
+            <ToggleSwitch id="mod-timer" label="Focus Timer & Pomodoro" description="Countdown ring inside compact & split pill" checked={settings.modules.timer} onChange={(v) => patchModule('timer', v)} />
+            <ToggleSwitch id="mod-notif" label="Notifications Mirror" description="Mirror Windows toast notifications with quick reply" checked={settings.modules.notifications} onChange={(v) => patchModule('notifications', v)} />
+            <ToggleSwitch id="mod-shelf" label="3-Zone Drop: Share, Shelf & Converter" description="QR sharing, file shelf & local format converter" checked={settings.modules.fileShelf} onChange={(v) => patchModule('fileShelf', v)} />
           </div>
         </section>
 
-        {/* Focus Timer Durations */}
+        {/* Pomodoro Defaults */}
         <section>
           <SectionTitle icon={<Clock className="w-3.5 h-3.5" />} title="Pomodoro Defaults" />
-          <div
-            className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3"
-            style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
-          >
-            <SliderRow
-              id="pomo-min"
-              label="Focus Session"
-              valueText={`${settings.pomodoroMinutes} min`}
-              min={5}
-              max={90}
-              step={5}
-              value={settings.pomodoroMinutes}
-              onChange={(v) => patch({ pomodoroMinutes: v })}
-            />
-            <SliderRow
-              id="break-min"
-              label="Break Duration"
-              valueText={`${settings.breakMinutes} min`}
-              min={1}
-              max={30}
-              step={1}
-              value={settings.breakMinutes}
-              onChange={(v) => patch({ breakMinutes: v })}
-            />
+          <div className="mt-2 p-3.5 rounded-2xl flex flex-col gap-3" style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}>
+            <SliderRow id="pomo-min" label="Focus Session" valueText={`${settings.pomodoroMinutes} min`} min={5} max={90} step={5} value={settings.pomodoroMinutes} onChange={(v) => patch({ pomodoroMinutes: v })} />
+            <SliderRow id="break-min" label="Break Duration" valueText={`${settings.breakMinutes} min`} min={1} max={30} step={1} value={settings.breakMinutes} onChange={(v) => patch({ breakMinutes: v })} />
           </div>
         </section>
 
-        {/* Live Popup Preview Strip */}
+        {/* Test Popups */}
         <section>
           <SectionTitle icon={<FolderOpen className="w-3.5 h-3.5" />} title="Test Popups on Island" />
           <div className="grid grid-cols-2 gap-2 mt-2">
-            <button
-              type="button"
-              onClick={() => sendPreview({ kind: 'volume', level: 64, muted: false })}
-              className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="button" onClick={() => sendPreview({ kind: 'volume', level: 64, muted: false })} className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer">
               <Volume2 className="w-3.5 h-3.5 text-sky-400" /> Volume HUD
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                sendPreview({
-                  kind: 'battery',
-                  battery: {
-                    hasBattery: true,
-                    percentage: 84,
-                    isCharging: true,
-                    acPlugged: true,
-                    batterySaver: false,
-                    remainingSeconds: null,
-                  },
-                })
-              }
-              className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="button" onClick={() => sendPreview({ kind: 'battery', battery: { hasBattery: true, percentage: 84, isCharging: true, acPlugged: true, batterySaver: false, remainingSeconds: null } })} className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer">
               <BatteryCharging className="w-3.5 h-3.5 text-green-400" /> Charging Ring
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                sendPreview({ kind: 'bluetooth', deviceName: 'AeroPods Max', connected: true })
-              }
-              className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="button" onClick={() => sendPreview({ kind: 'bluetooth', deviceName: 'AeroPods Max', connected: true })} className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer">
               <Bluetooth className="w-3.5 h-3.5 text-blue-400" /> Bluetooth Banner
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                sendPreview({
-                  kind: 'notification',
-                  notification: {
-                    id: Date.now(),
-                    appName: 'Discord',
-                    title: 'Aris',
-                    body: 'Hey, check out the new AeroIsland v1.1 build!',
-                    timestamp: Math.floor(Date.now() / 1000) - 120,
-                  },
-                })
-              }
-              className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="button" onClick={() => sendPreview({ kind: 'whatsapp', notification: { id: Date.now(), appName: 'WhatsApp', title: 'Alex', body: 'Ready to test AeroIsland v2?', timestamp: Math.floor(Date.now() / 1000), isWhatsapp: true } })} className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer">
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-400" /> WhatsApp Reply
+            </button>
+            <button type="button" onClick={() => sendPreview({ kind: 'notification', notification: { id: Date.now(), appName: 'Discord', title: 'Aris', body: 'Hey, check out the new AeroIsland build!', timestamp: Math.floor(Date.now() / 1000) - 120, isWhatsapp: false } })} className="aero-glass-btn rounded-xl py-2 px-3 text-[12px] font-medium flex items-center justify-center gap-2 cursor-pointer col-span-2">
               <Bell className="w-3.5 h-3.5 text-indigo-400" /> Toast Mirror
             </button>
           </div>
         </section>
 
         <footer className="flex items-center justify-between pt-2 pb-1 text-[11.5px]">
-          <span style={{ color: 'var(--text-muted)' }}>
-            {updateMsg ?? 'Saved automatically'}
-          </span>
+          <span style={{ color: 'var(--text-muted)' }}>{updateMsg ?? 'Saved automatically'}</span>
           <button
             type="button"
             onClick={async () => {
@@ -741,10 +648,7 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
 };
 
 const SectionTitle: React.FC<{ icon: React.ReactNode; title: string }> = ({ icon, title }) => (
-  <div
-    className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider"
-    style={{ color: 'var(--text-muted)' }}
-  >
+  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
     {icon}
     <span>{title}</span>
   </div>
@@ -762,53 +666,26 @@ const SliderRow: React.FC<{
 }> = ({ id, label, valueText, min, max, step = 1, value, onChange }) => (
   <div className="flex flex-col gap-0.5">
     <div className="flex items-center justify-between text-[12.5px]">
-      <label htmlFor={id} className="font-medium">
-        {label}
-      </label>
-      <span className="tabular-nums font-semibold" style={{ color: 'var(--text-secondary)' }}>
-        {valueText}
-      </span>
+      <label htmlFor={id} className="font-medium">{label}</label>
+      <span className="tabular-nums font-semibold" style={{ color: 'var(--text-secondary)' }}>{valueText}</span>
     </div>
     <GlassSlider id={id} label={label} min={min} max={max} step={step} value={value} onChange={onChange} />
   </div>
 );
 
-const ColorPickerRow: React.FC<{
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}> = ({ label, value, onChange }) => (
+const ColorPickerRow: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
   <label className="flex items-center justify-between gap-2 cursor-pointer">
     <span className="text-[12.5px] font-medium">{label}</span>
     <span className="flex items-center gap-2">
-      <span className="text-[11px] font-mono uppercase" style={{ color: 'var(--text-secondary)' }}>
-        {value}
-      </span>
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
-      />
+      <span className="text-[11px] font-mono uppercase" style={{ color: 'var(--text-secondary)' }}>{value}</span>
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer" />
     </span>
   </label>
 );
 
-const ColorSwatchInput: React.FC<{
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}> = ({ label, value, onChange }) => (
-  <label
-    className="flex flex-col items-center gap-1 p-2 rounded-xl cursor-pointer"
-    style={{ background: 'rgba(0,0,0,0.16)', border: '1px solid var(--glass-border)' }}
-  >
-    <input
-      type="color"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-full h-6 rounded-md border-0 bg-transparent cursor-pointer"
-    />
+const ColorSwatchInput: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
+  <label className="flex flex-col items-center gap-1 p-2 rounded-xl cursor-pointer" style={{ background: 'rgba(0,0,0,0.16)', border: '1px solid var(--glass-border)' }}>
+    <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="w-full h-6 rounded-md border-0 bg-transparent cursor-pointer" />
     <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>
       {label} · {value.toUpperCase()}
     </span>

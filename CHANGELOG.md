@@ -12,6 +12,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.0.0] - 2026-12-21
+
+### Added
+- **Integrated WhatsApp Quick Reply:** Inline reply input box directly inside the Island for incoming WhatsApp Desktop notifications without switching apps.
+- **Folder-Based Music Playlists:** Automatic scanning of `%USERPROFILE%\Music` subfolders into playable playlists with a scrollable track sidebar, seek bar, shuffle, repeat single/all, and localhost streaming server.
+- **3 New Signature Themes:** **Dr. Doom (Avengers: Doomsday)**, **Night Sky** (with periodic animated meteor shower streaks), and **Minecraft** (with block-sharp styling & peeking Creeper).
+- **Living Idle Pill & Animated Characters:** Optional ambient idle pill showing a bold centered clock, cached Open-Meteo weather (auto-hidden offline), and theme-aware miniature **Dr. Doom** (5-frame **Walking Patrol** + 5-frame **Upright Flying with wind rings below**) & **Creeper** animations.
+- **Triple Drop-Zone & Draggable Converter Shelf:** Drag files onto **Quick Share**, **File Shelf**, or **Extension Converter** (supports video-to-audio, audio, image, and document conversions via FFmpeg / `image` crate). Converted outputs stay listed inside a **Ready to Drag Out** shelf so you can drag them straight into any folder or app.
+- **Redesigned Keypad Calculator:** Tactile glass keypad supporting digits, operators, `%`, `C`, backspace, keyboard input, and one-click copy result.
+- **Custom Quick Actions:** Add, edit, reorder, and delete custom `.exe` / `.lnk` launcher shortcuts with an emoji icon picker right inside Settings.
+- **App-Specific Adaptive Album-Art Glow:** Automatically adapts outer glow and visualizer colors from album art only for whitelisted dedicated players (Spotify, VLC, Windows Media Player), downsampled to `128×128`.
+- **Autostart Enabled by Default:** Windows Startup registration via `tauri-plugin-autostart` with Settings toggle.
+
+### Changed
+- **GPU-Composited Transitions & Subtle Motion Blur:** Eliminated flex/layout thrashing and hover-out displacement by stacking pills in an overlapping CSS Grid (`grid place-items-center`), animating only `transform` / `opacity`, and tuning the zero-re-render SVG directional motion blur pulse to a crisp, subtle whisper.
+- **RAM Optimization:** Converted the Settings window to load lazily on demand and close cleanly (eliminating the hidden background renderer, ~94 MB saved), consolidated bloom blur layers into a single lightweight feathered layer (~41 MB GPU private saved), and set shared lean WebView2 flags (~86 MB total tree WS reduction).
+
+### Removed
+- Removed Screen Eyedropper / Color Picker tool and its backend hooks to keep AeroIsland lean.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added
