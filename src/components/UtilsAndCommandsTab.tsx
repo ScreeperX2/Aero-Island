@@ -30,6 +30,12 @@ const THEME_CYCLE: ThemeId[] = [
   'dr-doom',
   'night-sky',
   'minecraft',
+  'hollow-knight',
+  'pac-man',
+  'campfire',
+  'spider-man',
+  'iron-man',
+  'naruto',
 ];
 
 const THEME_SHORT: Record<ThemeId, string> = {
@@ -39,6 +45,12 @@ const THEME_SHORT: Record<ThemeId, string> = {
   'dr-doom': 'Doom',
   'night-sky': 'Night',
   minecraft: 'Craft',
+  'hollow-knight': 'Knight',
+  'pac-man': 'Pac-Man',
+  campfire: 'Fire',
+  'spider-man': 'Spidey',
+  'iron-man': 'IronMan',
+  naruto: 'Naruto',
 };
 
 export const CommandBarTab: React.FC<CommandBarTabProps> = ({

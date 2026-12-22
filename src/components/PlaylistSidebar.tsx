@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   FolderOpen,
   Music,
@@ -11,9 +11,13 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import type { MusicPlaylist, PlaylistTrack } from '../types';
+import type { PlaylistPlayerController } from '../hooks/usePlaylistPlayer';
 import { api } from '../lib/tauri';
 import { GlassSlider } from './GlassSlider';
+
+interface PlaylistSidebarProps {
+  player: PlaylistPlayerController;
+}
 
 function fmtTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -22,97 +26,29 @@ function fmtTime(sec: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export const PlaylistSidebar: React.FC = () => {
-  const [playlists, setPlaylists] = useState<MusicPlaylist[]>([]);
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
-  const [currentTrack, setCurrentTrack] = useState<PlaylistTrack | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [shuffle, setShuffle] = useState(false);
-  const [repeatMode, setRepeatMode] = useState<'all' | 'one' | 'off'>('all');
-  const [loading, setLoading] = useState(false);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const loadPlaylists = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await api.scanMusicPlaylists();
-      setPlaylists(list);
-      setSelectedPlaylistId((prev) => prev ?? list[0]?.id ?? null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadPlaylists();
-  }, [loadPlaylists]);
-
-  const activePlaylist = playlists.find((p) => p.id === selectedPlaylistId) ?? playlists[0] ?? null;
-
-  const playTrack = useCallback(async (track: PlaylistTrack) => {
-    try {
-      const url = await api.getPlaylistTrackUrl(track.path);
-      if (!audioRef.current) return;
-      audioRef.current.src = url;
-      await audioRef.current.play();
-      setCurrentTrack(track);
-      setIsPlaying(true);
-    } catch {
-      setIsPlaying(false);
-    }
-  }, []);
-
-  const stepTrack = useCallback(
-    (dir: 1 | -1) => {
-      if (!activePlaylist || activePlaylist.tracks.length === 0) return;
-      const list = activePlaylist.tracks;
-      if (shuffle && list.length > 1) {
-        const randIdx = Math.floor(Math.random() * list.length);
-        playTrack(list[randIdx]);
-        return;
-      }
-      const curIdx = currentTrack ? list.findIndex((t) => t.id === currentTrack.id) : -1;
-      const nextIdx = (curIdx + dir + list.length) % list.length;
-      playTrack(list[nextIdx]);
-    },
-    [activePlaylist, currentTrack, playTrack, shuffle],
-  );
-
-  const togglePlay = () => {
-    if (!audioRef.current) return;
-    if (!currentTrack && activePlaylist?.tracks[0]) {
-      playTrack(activePlaylist.tracks[0]);
-      return;
-    }
-    if (isPlaying) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    } else {
-      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-    }
-  };
+export const PlaylistSidebar: React.FC<PlaylistSidebarProps> = ({ player }) => {
+  const {
+    playlists,
+    setSelectedPlaylistId,
+    activePlaylist,
+    currentTrack,
+    isPlaying,
+    currentTime,
+    duration,
+    shuffle,
+    setShuffle,
+    repeatMode,
+    cycleRepeat,
+    loading,
+    loadPlaylists,
+    playTrack,
+    stepTrack,
+    togglePlay,
+    seek,
+  } = player;
 
   return (
     <div className="flex flex-col gap-2">
-      <audio
-        ref={audioRef}
-        onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime ?? 0)}
-        onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
-        onEnded={() => {
-          if (repeatMode === 'one' && audioRef.current) {
-            audioRef.current.currentTime = 0;
-            audioRef.current.play().catch(() => {});
-          } else if (repeatMode === 'all') {
-            stepTrack(1);
-          } else {
-            setIsPlaying(false);
-          }
-        }}
-      />
-
       {/* Top Row: Refresh & Open Music Folder */}
       <div className="flex items-center justify-between">
         <span className="text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
@@ -122,7 +58,7 @@ export const PlaylistSidebar: React.FC = () => {
           <button
             type="button"
             title="Refresh playlists"
-            onClick={loadPlaylists}
+            onClick={() => void loadPlaylists()}
             className="aero-glass-btn w-6.5 h-6.5 rounded-full grid place-items-center cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
@@ -184,7 +120,7 @@ export const PlaylistSidebar: React.FC = () => {
                 <button
                   key={track.id}
                   type="button"
-                  onClick={() => playTrack(track)}
+                  onClick={() => void playTrack(track)}
                   className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-[11.5px] cursor-pointer transition-colors"
                   style={{
                     background: active ? 'color-mix(in srgb, var(--aero-accent) 22%, transparent)' : 'transparent',
@@ -211,10 +147,7 @@ export const PlaylistSidebar: React.FC = () => {
               min={0}
               max={Math.max(1, duration)}
               value={currentTime}
-              onChange={(v) => {
-                setCurrentTime(v);
-                if (audioRef.current) audioRef.current.currentTime = v;
-              }}
+              onChange={(v) => seek(v)}
             />
           </div>
           <span className="text-[10px] tabular-nums opacity-60 w-7 text-right">
@@ -264,9 +197,7 @@ export const PlaylistSidebar: React.FC = () => {
           <button
             type="button"
             title={`Repeat: ${repeatMode}`}
-            onClick={() =>
-              setRepeatMode((m) => (m === 'all' ? 'one' : m === 'one' ? 'off' : 'all'))
-            }
+            onClick={cycleRepeat}
             className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer"
             style={repeatMode !== 'off' ? { color: 'var(--aero-accent)' } : undefined}
           >

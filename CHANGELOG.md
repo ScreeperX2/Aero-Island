@@ -12,6 +12,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.1.0] - 2026-12-22
+
+### Added
+- **6 New Signature Animated Themes** (with custom glass palettes, rim glows, tray switcher entries, and 5-frame Living Idle Pill animations):
+  - **Hollow Knight** — Idle, Walk, Windup, Big Nail Sword Slash, and Leap Pose.
+  - **Pac-Man & Blinky** — Arcade Chomp Chase & scared-blue Power Turnaround.
+  - **Campfire Night** — Flickering crossed-log flame with rising embers.
+  - **Spider-Man (PS4 White-Spider Chibi)** — Crouch, Web Shot, Swing, Apex Flip, and Land.
+  - **Iron Man (Mark 50 / 85 Chibi)** — Hero Idle, Liftoff, Blaster Fly, Wing Boost, and Hover.
+  - **Naruto (Shippuden Chibi)** — Seal Idle, Ninja Run, Speed Dash, Rasengan, and Thrust.
+
+### Fixed
+- **Persistent Background Playlist Audio:** Moved the playlist `<audio>` element and playback state into `usePlaylistPlayer()` mounted permanently at the root of `DynamicIsland`, so songs continue playing nonstop when switching tabs, closing the expanded Island, or hiding in fullscreen until you explicitly click Pause.
+
 ## [2.0.1] - 2026-12-22
 
 ### Fixed

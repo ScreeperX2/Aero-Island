@@ -63,6 +63,7 @@ import type {
 import { EMPTY_MEDIA } from '../types';
 import { api, safeListen } from '../lib/tauri';
 import { triggerMotionBlurPulse } from '../lib/motionBlur';
+import { usePlaylistPlayer } from '../hooks/usePlaylistPlayer';
 import { ProgressRing } from './ProgressRing';
 import { Waveform } from './Waveform';
 import { GlassSlider } from './GlassSlider';
@@ -188,6 +189,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [fullscreenHidden, setFullscreenHidden] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [weatherText, setWeatherText] = useState<string | null>(null);
+  // Persistent audio player — lives at DynamicIsland root so music NEVER stops on tab switch or collapse!
+  const playlistPlayer = usePlaylistPlayer();
 
   // Dodge / Ctrl+Drag Horizontal Reposition
   const [altHeld, setAltHeld] = useState(false);
@@ -654,7 +657,11 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const showSplitDual = !expanded && !popup && !dragHover && hasActiveMedia && hasActiveTimer;
 
   const hasWalker =
-    settings.livingIdleMode && (settings.theme === 'dr-doom' || settings.theme === 'minecraft');
+    settings.livingIdleMode &&
+    settings.theme !== 'liquid-glass' &&
+    settings.theme !== 'frosted-white' &&
+    settings.theme !== 'obsidian-black' &&
+    settings.theme !== 'night-sky';
   const isIdle = !expanded && !popup && !dragHover && !hasActiveMedia && !hasActiveTimer;
   const shouldRazorLine =
     isIdle &&
@@ -769,6 +776,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
       onPointerMove={handleGlobalPointerMove}
       onPointerUp={handleGlobalPointerUp}
     >
+      {/* Permanently mounted <audio> element so playlist songs NEVER stop when switching tabs or closing */}
+      {playlistPlayer.audioElement}
       <AnimatePresence mode="wait">
         {!fullscreenHidden && (
           <motion.div
@@ -1329,7 +1338,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
 
                         {activeTab === 'playlists' && (
                           <motion.div key="tab-pl" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
-                            <LazyPlaylistSidebar />
+                            <LazyPlaylistSidebar player={playlistPlayer} />
                           </motion.div>
                         )}
 

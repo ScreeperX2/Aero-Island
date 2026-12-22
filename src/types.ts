@@ -4,7 +4,13 @@ export type ThemeId =
   | 'obsidian-black'
   | 'dr-doom'
   | 'night-sky'
-  | 'minecraft';
+  | 'minecraft'
+  | 'hollow-knight'
+  | 'pac-man'
+  | 'campfire'
+  | 'spider-man'
+  | 'iron-man'
+  | 'naruto';
 
 export type RazorLineMode = 'auto' | 'always' | 'off';
 export type IdleLineStyle = 'auto' | 'white' | 'black';

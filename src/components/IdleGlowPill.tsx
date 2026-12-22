@@ -1,6 +1,14 @@
 import React, { useMemo } from 'react';
 import type { AppSettings, IdleGlowSpeed } from '../types';
 import { MiniCreeper, MiniDrDoom, NightSkyMeteors } from './ThemeCharacter';
+import {
+  MiniCampfire,
+  MiniHollowKnight,
+  MiniIronMan,
+  MiniNaruto,
+  MiniPacMan,
+  MiniSpiderMan,
+} from './ExtraThemeCharacters';
 
 interface IdleGlowPillProps {
   settings: AppSettings;
@@ -42,6 +50,24 @@ export function getGlowLinear(
     }
     if (settings.theme === 'minecraft') {
       return 'linear-gradient(120deg, #15803D, #4ADE80, #22C55E, #38BDF8, #4ADE80, #15803D)';
+    }
+    if (settings.theme === 'hollow-knight') {
+      return 'linear-gradient(120deg, #1E3A8A, #60A5FA, #E2E8F0, #93C5FD, #1E293B, #60A5FA)';
+    }
+    if (settings.theme === 'pac-man') {
+      return 'linear-gradient(120deg, #FACC15, #EF4444, #2563EB, #38BDF8, #FACC15)';
+    }
+    if (settings.theme === 'campfire') {
+      return 'linear-gradient(120deg, #9A3412, #F97316, #FACC15, #FDE047, #EA580C, #9A3412)';
+    }
+    if (settings.theme === 'spider-man') {
+      return 'linear-gradient(120deg, #DC2626, #EF4444, #2563EB, #38BDF8, #DC2626)';
+    }
+    if (settings.theme === 'iron-man') {
+      return 'linear-gradient(120deg, #B91C1C, #DC2626, #FACC15, #38BDF8, #DC2626)';
+    }
+    if (settings.theme === 'naruto') {
+      return 'linear-gradient(120deg, #EA580C, #F97316, #FDE047, #38BDF8, #F97316)';
     }
     // GTA 6 Sunset default
     return 'linear-gradient(120deg, #FFBE55, #FF7A33, #FF3E8E, #4B4BFF, #FF3E8E, #FF7A33, #FFBE55)';
@@ -93,6 +119,12 @@ export function getAccentColor(
   if (settings.theme === 'dr-doom') return '#39D353';
   if (settings.theme === 'night-sky') return '#818CF8';
   if (settings.theme === 'minecraft') return '#4ADE80';
+  if (settings.theme === 'hollow-knight') return '#93C5FD';
+  if (settings.theme === 'pac-man') return '#FACC15';
+  if (settings.theme === 'campfire') return '#F97316';
+  if (settings.theme === 'spider-man') return '#EF4444';
+  if (settings.theme === 'iron-man') return '#38BDF8';
+  if (settings.theme === 'naruto') return '#F97316';
   return '#FF3E8E';
 }
 
@@ -123,7 +155,19 @@ export const IdleGlowPill: React.FC<IdleGlowPillProps> = ({
         ? '#070B1A'
         : settings.theme === 'minecraft'
           ? '#161a16'
-          : '#050507';
+          : settings.theme === 'hollow-knight'
+            ? '#0a0f1d'
+            : settings.theme === 'pac-man'
+              ? '#080c18'
+              : settings.theme === 'campfire'
+                ? '#140b08'
+                : settings.theme === 'spider-man'
+                  ? '#0c0a16'
+                  : settings.theme === 'iron-man'
+                    ? '#14090b'
+                    : settings.theme === 'naruto'
+                      ? '#120c08'
+                      : '#050507';
 
   return (
     <div
@@ -152,6 +196,36 @@ export const IdleGlowPill: React.FC<IdleGlowPillProps> = ({
               {settings.theme === 'minecraft' && (
                 <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
                   <MiniCreeper roaming />
+                </div>
+              )}
+              {settings.theme === 'hollow-knight' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniHollowKnight />
+                </div>
+              )}
+              {settings.theme === 'pac-man' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniPacMan />
+                </div>
+              )}
+              {settings.theme === 'campfire' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniCampfire />
+                </div>
+              )}
+              {settings.theme === 'spider-man' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniSpiderMan />
+                </div>
+              )}
+              {settings.theme === 'iron-man' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniIronMan />
+                </div>
+              )}
+              {settings.theme === 'naruto' && (
+                <div className="w-[54px] h-full flex items-center justify-center overflow-hidden">
+                  <MiniNaruto />
                 </div>
               )}
             </div>
