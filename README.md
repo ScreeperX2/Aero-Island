@@ -85,8 +85,8 @@ npm run tauri build
 
 If AeroIsland makes your desktop feel smoother, consider supporting development:
 
-- **Ko-fi:** [https://ko-fi.com/yourhandle](https://ko-fi.com/yourhandle)
-- **UPI:** *(add your UPI ID here if you'd like to accept domestic tips in India)*
+- **Ko-fi:** *Added Not Yet*
+- **UPI:** *Added Not Yet*
 
 ---
 
