@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.0.1] - 2026-12-22
+
+### Fixed
+- **Settings Window Crash:** Moved dynamic Settings window creation off the main UI thread (`std::thread::spawn`) with an `AtomicBool` double-click guard, converted `open_settings_window` / `close_settings_window` to `async fn`, and removed the unstable dynamic `apply_acrylic` call on the popup Settings window.
+- **Reliable Windows Autostart:** Added direct `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` registry sync (`sync_windows_autostart`) alongside `tauri-plugin-autostart` so portable `.exe` builds always register cleanly on Windows startup.
+
 ## [2.0.0] - 2026-12-21
 
 ### Added

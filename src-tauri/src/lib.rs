@@ -115,6 +115,7 @@ async fn update_settings(
             } else {
                 let _ = autolaunch.disable();
             }
+            sync_windows_autostart(settings_bg.auto_start);
         }
     });
 
@@ -146,6 +147,35 @@ fn get_monitors(app: AppHandle) -> Vec<MonitorDescriptor> {
     list_monitors(&app)
 }
 
+#[cfg(windows)]
+fn sync_windows_autostart(enabled: bool) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const APP_NAME: &str = "AeroIsland";
+
+    if enabled {
+        if let Ok(exe_path) = std::env::current_exe() {
+            let quoted = format!("\"{}\"", exe_path.to_string_lossy());
+            let _ = std::process::Command::new("reg.exe")
+                .args(["add", RUN_KEY, "/v", APP_NAME, "/t", "REG_SZ", "/d", &quoted, "/f"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+        }
+    } else {
+        let _ = std::process::Command::new("reg.exe")
+            .args(["delete", RUN_KEY, "/v", APP_NAME, "/f"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+}
+
+#[cfg(not(windows))]
+fn sync_windows_autostart(_enabled: bool) {}
+
+static SETTINGS_CREATING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn ensure_settings_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.show();
@@ -153,38 +183,64 @@ fn ensure_settings_window(app: &AppHandle) {
         let _ = win.set_focus();
         return;
     }
-    let builder = tauri::WebviewWindowBuilder::new(
-        app,
-        "settings",
-        tauri::WebviewUrl::App("index.html?view=settings".into()),
-    )
-    .title("AeroIsland Settings")
-    .inner_size(520.0, 680.0)
-    .min_inner_size(460.0, 580.0)
-    .resizable(true)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(false)
-    .skip_taskbar(false)
-    .center();
 
-    if let Ok(win) = builder.build() {
-        #[cfg(windows)]
-        {
-            let _ = window_vibrancy::apply_acrylic(&win, Some((18, 20, 24, 185)));
-        }
-        let _ = win.show();
-        let _ = win.set_focus();
+    // Guard against rapid double-clicks spawning duplicate builders
+    if SETTINGS_CREATING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
     }
+
+    // CRITICAL: On Windows WebView2 + Tauri v2, calling WebviewWindowBuilder::build()
+    // synchronously on the main UI thread / IPC handler deadlocks and crashes!
+    // Spawning it on a worker thread keeps the message loop responsive.
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                SETTINGS_CREATING.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = ResetGuard;
+
+        if let Some(win) = app_clone.get_webview_window("settings") {
+            let _ = win.show();
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+            return;
+        }
+
+        let builder = tauri::WebviewWindowBuilder::new(
+            &app_clone,
+            "settings",
+            tauri::WebviewUrl::App("index.html?view=settings".into()),
+        )
+        .title("AeroIsland Settings")
+        .inner_size(520.0, 680.0)
+        .min_inner_size(460.0, 580.0)
+        .resizable(true)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(false)
+        .skip_taskbar(false)
+        .center();
+
+        if let Ok(win) = builder.build() {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    });
 }
 
 #[tauri::command]
-fn open_settings_window(app: AppHandle) {
+async fn open_settings_window(app: AppHandle) {
     ensure_settings_window(&app);
 }
 
 #[tauri::command]
-fn close_settings_window(app: AppHandle) {
+async fn close_settings_window(app: AppHandle) {
     // Fully destroy the settings WebView2 renderer when closed to reclaim ~94 MB RAM!
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.close();
@@ -736,12 +792,16 @@ pub fn run() {
             let handle = app.handle().clone();
             let (initial_settings, is_first_run) = load_settings(&handle);
 
-            // Enable auto-start silently on first setup (user can toggle anytime in Settings)
+            // Sync Windows autostart reliably via both plugin and direct HKCU\...\Run registry key
             if is_first_run && initial_settings.auto_start {
                 let _ = app.autolaunch().enable();
+                sync_windows_autostart(true);
                 let _ = save_settings(&handle, &initial_settings);
             } else if initial_settings.auto_start {
                 let _ = app.autolaunch().enable();
+                sync_windows_autostart(true);
+            } else {
+                sync_windows_autostart(false);
             }
 
             overlay_state
