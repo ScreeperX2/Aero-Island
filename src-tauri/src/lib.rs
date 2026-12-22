@@ -679,6 +679,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let theme_doom = MenuItemBuilder::with_id("theme_doom", "Dr. Doom (Doomsday)").build(app)?;
     let theme_night = MenuItemBuilder::with_id("theme_night", "Night Sky (Meteors)").build(app)?;
     let theme_mc = MenuItemBuilder::with_id("theme_mc", "Minecraft (Creeper)").build(app)?;
+    let theme_hk = MenuItemBuilder::with_id("theme_hk", "Hollow Knight").build(app)?;
+    let theme_pac = MenuItemBuilder::with_id("theme_pac", "Pac-Man & Blinky").build(app)?;
+    let theme_fire = MenuItemBuilder::with_id("theme_fire", "Campfire Night").build(app)?;
+    let theme_spidey = MenuItemBuilder::with_id("theme_spidey", "Spider-Man (Chibi)").build(app)?;
+    let theme_iron = MenuItemBuilder::with_id("theme_iron", "Iron Man (Mark 85)").build(app)?;
+    let theme_naruto = MenuItemBuilder::with_id("theme_naruto", "Naruto (Shippuden)").build(app)?;
     let theme_submenu = SubmenuBuilder::new(app, "Switch Theme")
         .item(&theme_liquid)
         .item(&theme_white)
@@ -687,6 +693,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .item(&theme_doom)
         .item(&theme_night)
         .item(&theme_mc)
+        .separator()
+        .item(&theme_hk)
+        .item(&theme_pac)
+        .item(&theme_fire)
+        .item(&theme_spidey)
+        .item(&theme_iron)
+        .item(&theme_naruto)
         .build()?;
     let toggle_overlay = MenuItemBuilder::with_id("toggle_overlay", "Show / Hide Island").build(app)?;
     let check_updates = MenuItemBuilder::with_id("check_updates", "Check for Updates").build(app)?;
@@ -720,6 +733,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "theme_doom" => switch_theme_from_tray(app, ThemeId::DrDoom),
             "theme_night" => switch_theme_from_tray(app, ThemeId::NightSky),
             "theme_mc" => switch_theme_from_tray(app, ThemeId::Minecraft),
+            "theme_hk" => switch_theme_from_tray(app, ThemeId::HollowKnight),
+            "theme_pac" => switch_theme_from_tray(app, ThemeId::PacMan),
+            "theme_fire" => switch_theme_from_tray(app, ThemeId::Campfire),
+            "theme_spidey" => switch_theme_from_tray(app, ThemeId::SpiderMan),
+            "theme_iron" => switch_theme_from_tray(app, ThemeId::IronMan),
+            "theme_naruto" => switch_theme_from_tray(app, ThemeId::Naruto),
             "toggle_overlay" => {
                 let state = app.state::<Arc<OverlayInteractionState>>();
                 let currently = state.is_visible_manual.load(Ordering::Relaxed);

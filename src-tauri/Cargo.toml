@@ -1,6 +1,6 @@
 [package]
 name = "aero-island"
-version = "2.0.1"
+version = "2.1.0"
 description = "AeroIsland — Dynamic Island for Windows 11"
 authors = ["AeroIsland"]
 edition = "2021"

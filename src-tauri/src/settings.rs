@@ -12,6 +12,12 @@ pub enum ThemeId {
     DrDoom,
     NightSky,
     Minecraft,
+    HollowKnight,
+    PacMan,
+    Campfire,
+    SpiderMan,
+    IronMan,
+    Naruto,
 }
 
 impl Default for ThemeId {
