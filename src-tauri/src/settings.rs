@@ -104,6 +104,10 @@ fn default_idle_glow_speed() -> String {
     "normal".to_string()
 }
 
+fn default_command_hotkey() -> String {
+    "Alt+Space".to_string()
+}
+
 impl Default for ModuleToggles {
     fn default() -> Self {
         Self {
@@ -172,6 +176,10 @@ pub struct AppSettings {
     pub dodge_mode: String, // "ghost" | "slide"
     #[serde(default = "default_true")]
     pub command_hotkey_enabled: bool,
+    #[serde(default = "default_command_hotkey")]
+    pub command_hotkey: String,
+    #[serde(default)]
+    pub preferred_media_app: String,
     #[serde(default)]
     pub custom_actions: Vec<CustomQuickAction>,
 }
@@ -208,6 +216,8 @@ impl Default for AppSettings {
             idle_glow_speed: "normal".to_string(),
             dodge_mode: "ghost".to_string(),
             command_hotkey_enabled: true,
+            command_hotkey: default_command_hotkey(),
+            preferred_media_app: String::new(),
             custom_actions: Vec::new(),
         }
     }

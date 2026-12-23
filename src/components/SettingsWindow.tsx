@@ -621,7 +621,45 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
             <ToggleSwitch id="tog-clickthrough" label="Click-Through Lock" description="Pass all mouse clicks through the pill itself" checked={settings.clickThrough} onChange={(v) => patch({ clickThrough: v })} />
             <ToggleSwitch id="tog-anim" label="Fluid Animations" description="iOS-style spring physics for morphing states" checked={settings.fluidAnimations} onChange={(v) => patch({ fluidAnimations: v })} />
             <ToggleSwitch id="tog-fs" label="Auto-Hide in Fullscreen" description="Hide smoothly during fullscreen games & videos" checked={settings.autoHideFullscreen} onChange={(v) => patch({ autoHideFullscreen: v })} />
-            <ToggleSwitch id="tog-hotkey" label="Command Bar Hotkey (Alt + Space)" description="Open quick actions bar from anywhere" checked={settings.commandHotkeyEnabled} onChange={(v) => patch({ commandHotkeyEnabled: v })} />
+            <ToggleSwitch id="tog-hotkey" label="Command Bar Hotkey" description="Open quick actions bar from anywhere" checked={settings.commandHotkeyEnabled} onChange={(v) => patch({ commandHotkeyEnabled: v })} />
+            {settings.commandHotkeyEnabled && (
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium">Hotkey Shortcut</span>
+                <select
+                  aria-label="Command Bar Hotkey"
+                  value={settings.commandHotkey || 'Alt+Space'}
+                  onChange={(e) => patch({ commandHotkey: e.target.value })}
+                  className="rounded-xl px-2.5 py-1.5 text-[12px] outline-none cursor-pointer"
+                  style={{ background: 'rgba(0,0,0,0.22)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                >
+                  <option value="Alt+Space" className="bg-zinc-900 text-white">Alt + Space</option>
+                  <option value="Ctrl+Space" className="bg-zinc-900 text-white">Ctrl + Space</option>
+                  <option value="Alt+Shift+Space" className="bg-zinc-900 text-white">Alt + Shift + Space</option>
+                  <option value="Ctrl+Shift+A" className="bg-zinc-900 text-white">Ctrl + Shift + A</option>
+                </select>
+              </div>
+            )}
+            <div className="py-2.5 flex items-center justify-between gap-2">
+              <div className="flex flex-col">
+                <span className="text-[12px] font-medium">Pinned Media Player</span>
+                <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Prefer one player even when browser videos play</span>
+              </div>
+              <select
+                aria-label="Pinned Media Player"
+                value={settings.preferredMediaApp || ''}
+                onChange={(e) => patch({ preferredMediaApp: e.target.value })}
+                className="rounded-xl px-2.5 py-1.5 text-[12px] outline-none cursor-pointer"
+                style={{ background: 'rgba(0,0,0,0.22)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+              >
+                <option value="" className="bg-zinc-900 text-white">Auto (Active)</option>
+                <option value="spotify" className="bg-zinc-900 text-white">Spotify</option>
+                <option value="vlc" className="bg-zinc-900 text-white">VLC</option>
+                <option value="wmplayer" className="bg-zinc-900 text-white">Windows Media Player</option>
+                <option value="brave" className="bg-zinc-900 text-white">Brave</option>
+                <option value="chrome" className="bg-zinc-900 text-white">Chrome</option>
+                <option value="msedge" className="bg-zinc-900 text-white">Edge</option>
+              </select>
+            </div>
             <ToggleSwitch id="tog-secs" label="Show Seconds in Clock" description="Display live seconds in the clock" checked={settings.showSeconds} onChange={(v) => patch({ showSeconds: v })} />
           </div>
         </section>
@@ -682,8 +720,13 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
           <button
             type="button"
             onClick={async () => {
-              const msg = await api.checkForUpdates();
-              setUpdateMsg(msg);
+              setUpdateMsg('Checking GitHub…');
+              const info = await api.checkForUpdates();
+              if (info.hasUpdate) {
+                setUpdateMsg(`v${info.latestVersion} available! Prompted on pill.`);
+              } else {
+                setUpdateMsg(`v${info.currentVersion} is up to date.`);
+              }
             }}
             className="aero-glass-btn px-3 py-1 rounded-full text-[11.5px] font-medium cursor-pointer"
           >

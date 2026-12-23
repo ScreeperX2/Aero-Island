@@ -10,6 +10,7 @@ import {
   Command as CommandIcon,
   Copy,
   Disc3,
+  Download,
   EyeOff,
   FileArchive,
   FileCode2,
@@ -17,8 +18,11 @@ import {
   FileImage,
   FileText,
   Film,
+  Flame,
   Folder,
   FolderOpen,
+  CloudRain,
+  Wind,
   Headphones,
   ListMusic,
   MessageCircle,
@@ -58,12 +62,14 @@ import type {
   ShelfFile,
   SystemStats,
   TransientPopup,
+  UpdateInfo,
   VolumeState,
 } from '../types';
 import { EMPTY_MEDIA } from '../types';
 import { api, safeListen } from '../lib/tauri';
 import { triggerMotionBlurPulse } from '../lib/motionBlur';
 import { usePlaylistPlayer } from '../hooks/usePlaylistPlayer';
+import { useAmbientAudio } from '../hooks/useAmbientAudio';
 import { ProgressRing } from './ProgressRing';
 import { Waveform } from './Waveform';
 import { GlassSlider } from './GlassSlider';
@@ -191,8 +197,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [weatherText, setWeatherText] = useState<string | null>(null);
   // Random brief theme animation peek while music plays for a while
   const [themePeek, setThemePeek] = useState(false);
-  // Persistent audio player — lives at DynamicIsland root so music NEVER stops on tab switch or collapse!
+  // Persistent audio players — live at DynamicIsland root so music & ambient sounds NEVER stop!
   const playlistPlayer = usePlaylistPlayer();
+  const ambientAudio = useAmbientAudio();
+
+  // Direct on-pill GitHub update prompt state
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
+  const [updatingNow, setUpdatingNow] = useState(false);
 
   // Dodge / Ctrl+Drag Horizontal Reposition
   const [altHeld, setAltHeld] = useState(false);
@@ -205,8 +216,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [media, setMedia] = useState<MediaState>(EMPTY_MEDIA);
   const [mediaView, setMediaView] = useState<'waveform' | 'visualizer' | 'lyrics'>('waveform');
   const [scrubOverrideMs, setScrubOverrideMs] = useState<number | null>(null);
-  const [, setVolume] = useState<VolumeState>({ level: 64, muted: false });
-  const [, setBrightness] = useState<BrightnessState>({ level: 75, supported: false });
+  const [volume, setVolume] = useState<VolumeState>({ level: 64, muted: false });
+  const [brightness, setBrightness] = useState<BrightnessState>({ level: 75, supported: false });
   const [battery, setBattery] = useState<BatteryState>({
     hasBattery: false,
     percentage: 100,
@@ -579,6 +590,11 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
         }),
       );
       unlisteners.push(
+        await safeListen<UpdateInfo>('update-available', (info) => {
+          if (info?.hasUpdate) setAvailableUpdate(info);
+        }),
+      );
+      unlisteners.push(
         await safeListen<boolean>('fullscreen-changed', (isFs) => {
           setFullscreenHidden(isFs && settingsRef.current.autoHideFullscreen);
         }),
@@ -768,6 +784,37 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     lastDragStartRef.current = null;
   };
 
+  const lastWheelRef = useRef<number>(0);
+  const handlePillWheel = (e: React.WheelEvent) => {
+    const nowMs = Date.now();
+    if (nowMs - lastWheelRef.current < 45) return;
+    lastWheelRef.current = nowMs;
+    const dir = e.deltaY < 0 ? 1 : -1;
+    if (e.shiftKey) {
+      const next = Math.max(0, Math.min(100, brightness.level + dir * 5));
+      setBrightness((prev) => ({ ...prev, level: next }));
+      api.setBrightness(next).catch(() => {});
+      showTransient({ kind: 'brightness', level: next }, 2100);
+    } else {
+      const next = Math.max(0, Math.min(100, volume.level + dir * 4));
+      setVolume({ level: next, muted: next === 0 });
+      api.setVolume(next).catch(() => {});
+      showTransient({ kind: 'volume', level: next, muted: next === 0 }, 2100);
+    }
+  };
+
+  const handleTriggerUpdate = () => {
+    if (!availableUpdate || updatingNow) return;
+    setUpdatingNow(true);
+    api
+      .installUpdate(
+        availableUpdate.exeDownloadUrl,
+        availableUpdate.dllDownloadUrl,
+        availableUpdate.releaseUrl,
+      )
+      .catch(() => setUpdatingNow(false));
+  };
+
   const handleContextMenuDodge = (e: React.MouseEvent) => {
     e.preventDefault();
     const nowMs = Date.now();
@@ -910,8 +957,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                     onPointerDown={handlePillPointerDown}
                     onMouseEnter={() => setHovered(true)}
                     onMouseLeave={() => setHovered(false)}
+                    onWheel={handlePillWheel}
                     onClick={() => openCard('commands')}
-                    title="Hover to peek · Click to expand · Hold Alt to dodge · Ctrl+Drag to move"
+                    title="Scroll: Volume · Shift+Scroll: Brightness · Hover to peek · Ctrl+Drag to move"
                     className="aero-gpu-layer pointer-events-auto cursor-pointer grid place-items-center"
                     style={{ padding: 4, transformOrigin: 'top center' }}
                   >
@@ -1025,6 +1073,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                     onPointerDown={handlePillPointerDown}
                     onMouseEnter={() => setHovered(true)}
                     onMouseLeave={() => setHovered(false)}
+                    onWheel={handlePillWheel}
                     onClick={() => {
                       if (hasActiveMedia) openCard('media');
                       else if (hasActiveTimer) openCard('timer');
@@ -1174,6 +1223,43 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                     <span className="aero-bloom-layer" aria-hidden="true" />
                   )}
                   {settings.theme === 'night-sky' && <NightSkyMeteors />}
+
+                  {/* Direct Update Available Prompt inside the Island */}
+                  {availableUpdate && (
+                    <div
+                      className="relative z-10 rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                      style={{
+                        background: 'color-mix(in srgb, var(--aero-accent) 18%, rgba(0,0,0,0.28))',
+                        border: '1px solid color-mix(in srgb, var(--aero-accent) 55%, transparent)',
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--aero-accent)' }} />
+                        <span className="text-[11.5px] font-semibold truncate">
+                          AeroIsland v{availableUpdate.latestVersion} available
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={updatingNow}
+                          onClick={handleTriggerUpdate}
+                          className="px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer text-white disabled:opacity-60"
+                          style={{ background: 'var(--aero-accent)' }}
+                        >
+                          {updatingNow ? 'Updating…' : 'Update Now'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAvailableUpdate(null)}
+                          className="aero-glass-btn w-5.5 h-5.5 rounded-full grid place-items-center cursor-pointer"
+                          title="Dismiss"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Header Icon Navigation Bar */}
                   <div className="flex items-center justify-between gap-2 relative z-10">
@@ -1379,60 +1465,98 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                         )}
 
                         {activeTab === 'timer' && (
-                          <motion.div key="tab-timer" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="flex items-center justify-between gap-4 py-1">
-                            <button
-                              type="button"
-                              aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-                              onClick={() => setTimerRunning((r) => !r)}
-                              className="cursor-pointer transition-transform active:scale-95"
-                            >
-                              <ProgressRing
-                                value={timerProgressPct}
-                                size={76}
-                                thickness={7}
-                                color={timerMode === 'focus' ? 'var(--aero-accent)' : '#22c55e'}
-                                label="Pomodoro session progress"
+                          <motion.div key="tab-timer" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }} className="flex flex-col gap-3 py-1">
+                            <div className="flex items-center justify-between gap-4">
+                              <button
+                                type="button"
+                                aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
+                                onClick={() => setTimerRunning((r) => !r)}
+                                className="cursor-pointer transition-transform active:scale-95"
                               >
-                                <div className="w-10 h-10 rounded-full grid place-items-center" style={{ background: 'var(--surface-subtle)' }}>
-                                  {timerRunning ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
+                                <ProgressRing
+                                  value={timerProgressPct}
+                                  size={76}
+                                  thickness={7}
+                                  color={timerMode === 'focus' ? 'var(--aero-accent)' : '#22c55e'}
+                                  label="Pomodoro session progress"
+                                >
+                                  <div className="w-10 h-10 rounded-full grid place-items-center" style={{ background: 'var(--surface-subtle)' }}>
+                                    {timerRunning ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
+                                  </div>
+                                </ProgressRing>
+                              </button>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                  {timerMode === 'focus' ? 'Focus Session:' : 'Break Time:'}
                                 </div>
-                              </ProgressRing>
-                            </button>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                                {timerMode === 'focus' ? 'Focus Session:' : 'Break Time:'}
+                                <div className="text-[28px] font-bold tabular-nums leading-tight tracking-tight">
+                                  {formatTimer(timerRemainingSec)}
+                                </div>
+                                <div className="flex items-center gap-2 mt-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextMode = timerMode === 'focus' ? 'break' : 'focus';
+                                      setTimerMode(nextMode);
+                                      setTimerRunning(false);
+                                      const total = (nextMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
+                                      setTimerTotalSec(total);
+                                      setTimerRemainingSec(total);
+                                    }}
+                                    className="aero-glass-btn px-3 py-1 rounded-full text-[11.5px] font-medium cursor-pointer"
+                                  >
+                                    {timerMode === 'focus' ? 'Take a Break' : 'Start Focus'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Reset timer"
+                                    onClick={() => {
+                                      setTimerRunning(false);
+                                      const total = (timerMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
+                                      setTimerTotalSec(total);
+                                      setTimerRemainingSec(total);
+                                    }}
+                                    className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
-                              <div className="text-[28px] font-bold tabular-nums leading-tight tracking-tight">
-                                {formatTimer(timerRemainingSec)}
+                            </div>
+
+                            {/* Zero-File Procedural Ambient Sound Mixer */}
+                            <div
+                              className="rounded-2xl p-2.5 flex flex-col gap-2"
+                              style={{ background: 'var(--surface-subtle)', border: '1px solid var(--glass-border)' }}
+                            >
+                              <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                                <span>Focus Ambient Sounds</span>
+                                {ambientAudio.anyActive && (
+                                  <button type="button" onClick={ambientAudio.stopAll} className="text-[10px] font-semibold text-rose-400 hover:underline cursor-pointer">
+                                    Mute All
+                                  </button>
+                                )}
                               </div>
-                              <div className="flex items-center gap-2 mt-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const nextMode = timerMode === 'focus' ? 'break' : 'focus';
-                                    setTimerMode(nextMode);
-                                    setTimerRunning(false);
-                                    const total = (nextMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
-                                    setTimerTotalSec(total);
-                                    setTimerRemainingSec(total);
-                                  }}
-                                  className="aero-glass-btn px-3 py-1 rounded-full text-[11.5px] font-medium cursor-pointer"
-                                >
-                                  {timerMode === 'focus' ? 'Take a Break' : 'Start Focus'}
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Reset timer"
-                                  onClick={() => {
-                                    setTimerRunning(false);
-                                    const total = (timerMode === 'focus' ? settings.pomodoroMinutes : settings.breakMinutes) * 60;
-                                    setTimerTotalSec(total);
-                                    setTimerRemainingSec(total);
-                                  }}
-                                  className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5" />
-                                </button>
+                              <div className="grid grid-cols-3 gap-2">
+                                {[
+                                  { id: 'rain' as const, label: 'Rain', icon: <CloudRain className="w-3 h-3 text-sky-400" /> },
+                                  { id: 'brown' as const, label: 'Focus Noise', icon: <Wind className="w-3 h-3 text-indigo-300" /> },
+                                  { id: 'campfire' as const, label: 'Campfire', icon: <Flame className="w-3 h-3 text-amber-400" /> },
+                                ].map((ch) => (
+                                  <div key={ch.id} className="flex flex-col gap-1">
+                                    <div className="flex items-center gap-1 text-[10.5px] font-medium">
+                                      {ch.icon}
+                                      <span className="truncate">{ch.label}</span>
+                                    </div>
+                                    <GlassSlider
+                                      label={ch.label}
+                                      min={0}
+                                      max={100}
+                                      value={Math.round(ambientAudio.volumes[ch.id] * 100)}
+                                      onChange={(v) => ambientAudio.setChannelVolume(ch.id, v / 100)}
+                                    />
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           </motion.div>

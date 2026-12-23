@@ -71,7 +71,19 @@ export interface AppSettings {
   idleGlowSpeed: IdleGlowSpeed;
   dodgeMode: DodgeMode;
   commandHotkeyEnabled: boolean;
+  commandHotkey: string;
+  preferredMediaApp: string;
   customActions: CustomQuickAction[];
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  exeDownloadUrl: string | null;
+  dllDownloadUrl: string | null;
+  notes: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -118,6 +130,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   idleGlowSpeed: 'normal',
   dodgeMode: 'ghost',
   commandHotkeyEnabled: true,
+  commandHotkey: 'Alt+Space',
+  preferredMediaApp: '',
   customActions: [],
 };
 

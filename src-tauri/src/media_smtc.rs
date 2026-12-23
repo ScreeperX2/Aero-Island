@@ -3,9 +3,18 @@ use base64::Engine;
 use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+
+static PREFERRED_MEDIA_APP: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_preferred_media_app(filter: String) {
+    if let Ok(mut guard) = PREFERRED_MEDIA_APP.lock() {
+        *guard = filter.trim().to_lowercase();
+    }
+}
 
 #[cfg(windows)]
 use windows::Media::Control::{
@@ -176,6 +185,27 @@ fn get_session() -> Option<GlobalSystemMediaTransportControlsSession> {
         GlobalSystemMediaTransportControlsSessionManager::RequestAsync(),
         1200
     )?;
+    let pref = PREFERRED_MEDIA_APP
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    if !pref.is_empty() {
+        if let Ok(sessions) = manager.GetSessions() {
+            let count = sessions.Size().unwrap_or(0);
+            for i in 0..count {
+                if let Ok(sess) = sessions.GetAt(i) {
+                    let id = sess
+                        .SourceAppUserModelId()
+                        .ok()
+                        .map(|s| s.to_string().to_lowercase())
+                        .unwrap_or_default();
+                    if id.contains(&pref) {
+                        return Some(sess);
+                    }
+                }
+            }
+        }
+    }
     manager.GetCurrentSession().ok()
 }
 

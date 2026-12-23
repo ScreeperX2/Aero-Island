@@ -15,6 +15,7 @@ import type {
   ShareSession,
   ShelfFile,
   SystemStats,
+  UpdateInfo,
   VolumeState,
 } from '../types';
 import { DEFAULT_SETTINGS, EMPTY_MEDIA } from '../types';
@@ -156,7 +157,17 @@ export const api = {
   lockPc: () => safeInvoke<void>('lock_pc'),
   sleepPc: () => safeInvoke<void>('sleep_pc'),
   checkForUpdates: () =>
-    safeInvoke<string>('check_for_updates', undefined, 'AeroIsland is up to date.'),
+    safeInvoke<UpdateInfo>('check_for_updates', undefined, {
+      currentVersion: '2.3.0',
+      latestVersion: '2.3.0',
+      hasUpdate: false,
+      releaseUrl: 'https://github.com/ScreeperX2/Aero-Island/releases/latest',
+      exeDownloadUrl: null,
+      dllDownloadUrl: null,
+      notes: '',
+    }),
+  installUpdate: (exeUrl: string | null, dllUrl: string | null, releaseUrl: string) =>
+    safeInvoke<void>('install_update', { exeUrl, dllUrl, releaseUrl }),
   emitDemoBluetooth: (deviceName: string, connected: boolean) =>
     safeInvoke<void>('emit_demo_bluetooth', { deviceName, connected }),
 };

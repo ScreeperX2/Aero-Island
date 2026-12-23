@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.3.0] - 2026-12-23
+
+### Added
+- **Real GitHub Auto-Updater + Direct Pill Prompt:** Silently checks `ScreeperX2/Aero-Island` releases on startup (and via **Check for Updates** in Settings), displays a direct **Update Now** prompt right inside the Island when a newer release exists, downloads the new executable (+ `WebView2Loader.dll`), swaps cleanly, and relaunches automatically.
+- **Scroll-Wheel Volume & Brightness:** Hover over the pill and scroll up/down to smoothly adjust Windows **volume** (±4%) with the glassy HUD popup; hold **`Shift` + scroll** for **brightness** (±5%).
+- **Focus Ambient Sound Mixer:** Zero-file procedural Web Audio mixer inside the Focus Timer tab with independent sliders for **Rain**, **Focus Noise**, and **Campfire** crackle (runs persistently across tab switches and pill collapses with ~0 MB extra RAM).
+- **Configurable Command Hotkey & Pinned Media Player:** Choose your global hotkey (`Alt+Space`, `Ctrl+Space`, `Alt+Shift+Space`, `Ctrl+Shift+A`) and pin a preferred SMTC player (Spotify, VLC, Windows Media Player, Brave, Chrome, Edge) right inside Settings.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added

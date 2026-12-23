@@ -1,6 +1,6 @@
 use std::process::Command;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU8, Ordering},
     Arc,
 };
 use std::thread;
@@ -22,7 +22,9 @@ use windows::Win32::System::Com::{
 #[cfg(windows)]
 use windows::Win32::System::Shutdown::LockWorkStation;
 #[cfg(windows)]
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_SPACE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT, VK_SPACE,
+};
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetWindowPlacement, SW_SHOWMAXIMIZED, WINDOWPLACEMENT,
@@ -35,6 +37,17 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 pub struct UtilityState {
     pub visualizer_active: AtomicBool,
     pub command_hotkey_enabled: AtomicBool,
+    /// 0 = Alt+Space, 1 = Ctrl+Space, 2 = Alt+Shift+Space, 3 = Ctrl+Shift+A
+    pub command_hotkey_id: AtomicU8,
+}
+
+pub fn hotkey_string_to_id(combo: &str) -> u8 {
+    match combo {
+        "Ctrl+Space" => 1,
+        "Alt+Shift+Space" => 2,
+        "Ctrl+Shift+A" => 3,
+        _ => 0,
+    }
 }
 
 #[cfg(windows)]
@@ -236,7 +249,10 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
             #[cfg(windows)]
             unsafe {
                 let alt_down = (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0;
+                let ctrl_down = (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0;
+                let shift_down = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
                 let space_down = (GetAsyncKeyState(VK_SPACE.0 as i32) as u16 & 0x8000) != 0;
+                let a_down = (GetAsyncKeyState(0x41) as u16 & 0x8000) != 0;
 
                 if alt_down != alt_was_down {
                     alt_was_down = alt_down;
@@ -244,7 +260,13 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
                 }
 
                 if state.command_hotkey_enabled.load(Ordering::Relaxed) {
-                    let combo = alt_down && space_down;
+                    let hk = state.command_hotkey_id.load(Ordering::Relaxed);
+                    let combo = match hk {
+                        1 => ctrl_down && space_down && !alt_down,
+                        2 => alt_down && shift_down && space_down,
+                        3 => ctrl_down && shift_down && a_down,
+                        _ => alt_down && space_down && !shift_down,
+                    };
                     if combo && !alt_space_was_down {
                         let _ = app.emit("command-bar-toggle", true);
                     }

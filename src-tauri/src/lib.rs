@@ -9,6 +9,7 @@ mod privacy_indicators;
 mod quick_share;
 mod settings;
 mod system_monitor;
+mod updater;
 mod utilities;
 mod volume_brightness;
 mod win32_window;
@@ -32,8 +33,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use utilities::{
-    get_mic_muted, launch_custom_action, lock_workstation, pick_action_file, sleep_workstation,
-    start_audio_visualizer_and_hotkeys, toggle_mic_mute, trigger_screenshot_snip, UtilityState,
+    get_mic_muted, hotkey_string_to_id, launch_custom_action, lock_workstation, pick_action_file,
+    sleep_workstation, start_audio_visualizer_and_hotkeys, toggle_mic_mute, trigger_screenshot_snip,
+    UtilityState,
 };
 use volume_brightness::{BrightnessState, VolumeState};
 use win32_window::{
@@ -81,6 +83,10 @@ async fn update_settings(
     util_state
         .command_hotkey_enabled
         .store(settings.command_hotkey_enabled, Ordering::Relaxed);
+    util_state
+        .command_hotkey_id
+        .store(hotkey_string_to_id(&settings.command_hotkey), Ordering::Relaxed);
+    media_smtc::set_preferred_media_app(settings.preferred_media_app.clone());
 
     if let Some(main_win) = app.get_webview_window("main") {
         if aot_changed {
@@ -651,10 +657,47 @@ fn emit_demo_bluetooth(app: AppHandle, device_name: String, connected: bool) {
 }
 
 #[tauri::command]
-fn check_for_updates(app: AppHandle) -> String {
-    let msg = "AeroIsland is up to date.".to_string();
-    let _ = app.emit("update-status", &msg);
-    msg
+async fn check_for_updates(app: AppHandle) -> updater::UpdateInfo {
+    let info = tauri::async_runtime::spawn_blocking(updater::check_github_update)
+        .await
+        .unwrap_or_else(|_| updater::UpdateInfo {
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            latest_version: env!("CARGO_PKG_VERSION").to_string(),
+            has_update: false,
+            release_url: "https://github.com/ScreeperX2/Aero-Island/releases/latest".to_string(),
+            exe_download_url: None,
+            dll_download_url: None,
+            notes: String::new(),
+        });
+    if info.has_update {
+        let _ = app.emit("update-available", &info);
+        let _ = app.emit("update-status", format!("Update v{} available!", info.latest_version));
+    } else {
+        let _ = app.emit("update-status", format!("AeroIsland v{} is up to date.", info.current_version));
+    }
+    info
+}
+
+#[tauri::command]
+async fn install_update(
+    app: AppHandle,
+    exe_url: Option<String>,
+    dll_url: Option<String>,
+    release_url: String,
+) -> Result<(), String> {
+    if let Some(url) = exe_url.filter(|s| !s.is_empty()) {
+        let res = tauri::async_runtime::spawn_blocking(move || {
+            updater::download_and_install_update(url, dll_url)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        if res.is_ok() {
+            app.exit(0);
+            return Ok(());
+        }
+    }
+    updater::open_url_in_browser(&release_url);
+    Ok(())
 }
 
 fn switch_theme_from_tray(app: &AppHandle, theme: ThemeId) {
@@ -832,6 +875,10 @@ pub fn run() {
             util_state
                 .command_hotkey_enabled
                 .store(initial_settings.command_hotkey_enabled, Ordering::Relaxed);
+            util_state
+                .command_hotkey_id
+                .store(hotkey_string_to_id(&initial_settings.command_hotkey), Ordering::Relaxed);
+            media_smtc::set_preferred_media_app(initial_settings.preferred_media_app.clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
                 configure_overlay_window(&main_win);
@@ -944,7 +991,17 @@ pub fn run() {
             privacy_indicators::start_privacy_watcher(handle.clone());
             start_system_monitor(handle.clone(), monitor_state.clone());
             start_clipboard_watcher(handle.clone(), clipboard_entries.clone());
-            start_audio_visualizer_and_hotkeys(handle, util_state.clone());
+            start_audio_visualizer_and_hotkeys(handle.clone(), util_state.clone());
+
+            // Silent background update check ~8s after startup so the pill prompts users directly
+            let app_upd = handle;
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(8));
+                let info = updater::check_github_update();
+                if info.has_update {
+                    let _ = app_upd.emit("update-available", &info);
+                }
+            });
 
             Ok(())
         })
@@ -1004,7 +1061,8 @@ pub fn run() {
             lock_pc,
             sleep_pc,
             emit_demo_bluetooth,
-            check_for_updates
+            check_for_updates,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running AeroIsland");
