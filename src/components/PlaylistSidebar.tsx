@@ -10,6 +10,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Square,
 } from 'lucide-react';
 import type { PlaylistPlayerController } from '../hooks/usePlaylistPlayer';
 import { api } from '../lib/tauri';
@@ -44,6 +45,7 @@ export const PlaylistSidebar: React.FC<PlaylistSidebarProps> = ({ player }) => {
     playTrack,
     stepTrack,
     togglePlay,
+    stopAndClear,
     seek,
   } = player;
 
@@ -192,6 +194,16 @@ export const PlaylistSidebar: React.FC<PlaylistSidebarProps> = ({ player }) => {
             >
               <SkipForward className="w-3.5 h-3.5" fill="currentColor" />
             </button>
+            {currentTrack && (
+              <button
+                type="button"
+                title="Stop & close song"
+                onClick={stopAndClear}
+                className="aero-glass-btn w-7 h-7 rounded-full grid place-items-center cursor-pointer text-rose-400"
+              >
+                <Square className="w-3 h-3" fill="currentColor" />
+              </button>
+            )}
           </div>
 
           <button

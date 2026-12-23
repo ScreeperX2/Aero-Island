@@ -12,6 +12,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.2.0] - 2026-12-23
+
+### Added
+- **Playlist Stop & Close Button:** Added a Stop button (`Square`) inside Playlists to completely clear the active track back to idle.
+- **Smart Pill Display & Random Theme Peek:** When music is **paused**, the pill immediately displays your theme's idle character animation. While music plays (SMTC or Playlists), the pill randomly peeks your theme animation for ~4.5s every 14–22s before smoothly returning to the song name.
+
+### Changed
+- **60fps Continuous Hero Sprite Animations:** Replaced choppy discrete intervals with smooth `requestAnimationFrame` interpolated motion (auto-paused when hidden & respecting `prefers-reduced-motion`).
+- **Spider-Man (Nendoroid / PS4 Chibi):** Redesigned with oversized webbed crimson head, thick slanted black eye frames, blue limbs, red boots, white chest spider, and a 3-act loop (web-swing → crouch → shoots web strand rightward onto the clock).
+- **Iron Man (Mark 50 / 85 Chibi):** Redesigned with candy-apple crimson armor, sculpted brushed-gold faceplate, triangular arc reactor, nano-wings, boot thrusters, and a repulsor beam fired rightward onto the clock.
+- **Naruto (Shippuden Chibi):** Added full sculpted arms & hands, Shippuden jacket, shinobi sandals, spiky layered golden hair, Konoha headband, blue eyes & cheek whiskers, and a 3-act loop (hand seal → arms-back ninja run → spinning Rasengan thrust).
+- **Pac-Man & Blinky:** Upgraded to a smooth 60fps 3-act arcade loop (pellet chase → scared flashing-blue Blinky turnaround → **3-Pac-Man Parade**).
+- **Character-Matched Theme Glow Palettes:** Tuned each theme's flowing rim glow to match its main character (Spider-Man red/blue/sky, Campfire pure warm embers, Iron Man crimson/gold/cyan, Naruto orange/gold/cyan, Hollow Knight indigo/soul-blue/white, Pac-Man yellow/red/blue).
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

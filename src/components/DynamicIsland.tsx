@@ -189,6 +189,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
   const [fullscreenHidden, setFullscreenHidden] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [weatherText, setWeatherText] = useState<string | null>(null);
+  // Random brief theme animation peek while music plays for a while
+  const [themePeek, setThemePeek] = useState(false);
   // Persistent audio player — lives at DynamicIsland root so music NEVER stops on tab switch or collapse!
   const playlistPlayer = usePlaylistPlayer();
 
@@ -652,7 +654,39 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     return ((timerTotalSec - timerRemainingSec) / timerTotalSec) * 100;
   }, [timerTotalSec, timerRemainingSec]);
 
-  const hasActiveMedia = settings.modules.media && media.available;
+  const smtcPlaying = settings.modules.media && media.available && media.isPlaying;
+  const playlistPlaying =
+    settings.modules.playlists && playlistPlayer.isPlaying && Boolean(playlistPlayer.currentTrack);
+  const anyMusicPlaying = smtcPlaying || playlistPlaying;
+
+  // Randomly peek the theme character animation for ~4.5s every 14–22s while music plays
+  useEffect(() => {
+    if (!anyMusicPlaying || expanded || !settings.livingIdleMode) {
+      setThemePeek(false);
+      return;
+    }
+    let showTimer = 0;
+    let hideTimer = 0;
+    const schedule = () => {
+      const waitMs = 14000 + Math.random() * 8000;
+      showTimer = window.setTimeout(() => {
+        setThemePeek(true);
+        hideTimer = window.setTimeout(() => {
+          setThemePeek(false);
+          schedule();
+        }, 4500);
+      }, waitMs);
+    };
+    schedule();
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [anyMusicPlaying, expanded, settings.livingIdleMode]);
+
+  // Show song pill ONLY when actively playing & not peeking the theme animation.
+  // When paused or stopped, fall right back to the Living Idle Pill animation!
+  const hasActiveMedia = anyMusicPlaying && !themePeek;
   const hasActiveTimer = settings.modules.timer && (timerRunning || timerRemainingSec < timerTotalSec);
   const showSplitDual = !expanded && !popup && !dragHover && hasActiveMedia && hasActiveTimer;
 
@@ -1016,9 +1050,11 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                           </div>
                         )}
                         <span className="text-[12.5px] font-medium max-w-[115px] truncate">
-                          {media.title || 'Now Playing'}
+                          {playlistPlaying && !smtcPlaying
+                            ? playlistPlayer.currentTrack?.name || 'Playlist'
+                            : media.title || 'Now Playing'}
                         </span>
-                        <Waveform playing={media.isPlaying} compact barCount={5} />
+                        <Waveform playing={anyMusicPlaying} compact barCount={5} />
                         <PrivacyDots />
                       </>
                     ) : hasActiveTimer ? (

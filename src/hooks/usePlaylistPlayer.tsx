@@ -22,6 +22,7 @@ export interface PlaylistPlayerController {
   playTrack: (track: PlaylistTrack) => Promise<void>;
   stepTrack: (dir: 1 | -1) => void;
   togglePlay: () => void;
+  stopAndClear: () => void;
   seek: (seconds: number) => void;
   audioElement: React.ReactNode;
 }
@@ -121,6 +122,19 @@ export function usePlaylistPlayer(): PlaylistPlayerController {
     }
   }, []);
 
+  const stopAndClear = useCallback(() => {
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+    setCurrentTrack(null);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+  }, []);
+
   const cycleRepeat = useCallback(() => {
     setRepeatMode((m) => (m === 'all' ? 'one' : m === 'one' ? 'off' : 'all'));
   }, []);
@@ -164,6 +178,7 @@ export function usePlaylistPlayer(): PlaylistPlayerController {
     playTrack,
     stepTrack,
     togglePlay,
+    stopAndClear,
     seek,
     audioElement,
   };

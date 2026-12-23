@@ -52,22 +52,22 @@ export function getGlowLinear(
       return 'linear-gradient(120deg, #15803D, #4ADE80, #22C55E, #38BDF8, #4ADE80, #15803D)';
     }
     if (settings.theme === 'hollow-knight') {
-      return 'linear-gradient(120deg, #1E3A8A, #60A5FA, #E2E8F0, #93C5FD, #1E293B, #60A5FA)';
+      return 'linear-gradient(120deg, #1E3A8A, #60A5FA, #E2E8F0, #FFFFFF, #93C5FD, #1E3A8A)';
     }
     if (settings.theme === 'pac-man') {
-      return 'linear-gradient(120deg, #FACC15, #EF4444, #2563EB, #38BDF8, #FACC15)';
+      return 'linear-gradient(120deg, #FACC15, #FDE047, #EF4444, #2563EB, #38BDF8, #FACC15)';
     }
     if (settings.theme === 'campfire') {
-      return 'linear-gradient(120deg, #9A3412, #F97316, #FACC15, #FDE047, #EA580C, #9A3412)';
+      return 'linear-gradient(120deg, #9A3412, #EA580C, #F97316, #FBBF24, #FDE047, #F97316, #9A3412)';
     }
     if (settings.theme === 'spider-man') {
-      return 'linear-gradient(120deg, #DC2626, #EF4444, #2563EB, #38BDF8, #DC2626)';
+      return 'linear-gradient(120deg, #E11D48, #EF4444, #2563EB, #38BDF8, #EF4444, #E11D48)';
     }
     if (settings.theme === 'iron-man') {
-      return 'linear-gradient(120deg, #B91C1C, #DC2626, #FACC15, #38BDF8, #DC2626)';
+      return 'linear-gradient(120deg, #991B1B, #DC2626, #FACC15, #38BDF8, #FACC15, #DC2626)';
     }
     if (settings.theme === 'naruto') {
-      return 'linear-gradient(120deg, #EA580C, #F97316, #FDE047, #38BDF8, #F97316)';
+      return 'linear-gradient(120deg, #EA580C, #F97316, #FDE047, #38BDF8, #F97316, #EA580C)';
     }
     // GTA 6 Sunset default
     return 'linear-gradient(120deg, #FFBE55, #FF7A33, #FF3E8E, #4B4BFF, #FF3E8E, #FF7A33, #FFBE55)';
