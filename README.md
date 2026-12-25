@@ -1,101 +1,72 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" alt="AeroIsland Logo" width="116" height="116" />
+
 # AeroIsland
 
-**A lightweight, 60/120fps, always-on-top Dynamic Island overlay for Windows 11.**
+**A lightweight, 60/120fps, always-on-top Dynamic Island for Windows 11.**
 
-![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&logo=windows11&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-Backend-DEA584?style=flat-square&logo=rust&logoColor=black)
-![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=black)
-![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
-![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)
+[![Latest Release](https://img.shields.io/github/v/release/ScreeperX2/Aero-Island?style=flat-square&color=2dd4bf&label=Release)](https://github.com/ScreeperX2/Aero-Island/releases/latest)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&logo=windows11&logoColor=white)](https://github.com/ScreeperX2/Aero-Island/releases/latest)
+[![Rust](https://img.shields.io/badge/Rust-Tauri_v2-24C8DB?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
 
-AeroIsland brings Apple's Dynamic Island experience to Windows 11 with authentic frosted glassmorphism, GPU-accelerated glowing borders, spring-physics morphing animations, and native Win32/WinRT integration—while staying lightweight (~4 MB binary, ~42 MB RAM).
+[**Download Latest Release**](https://github.com/ScreeperX2/Aero-Island/releases/latest) · [**Report Bug**](https://github.com/ScreeperX2/Aero-Island/issues) · [**Changelog**](CHANGELOG.md)
 
----
+<br />
 
-## Features
+<img src="docs/assets/aeroisland-hero-demo.svg" alt="AeroIsland Live Showcase" width="100%" />
 
-- **Idle Glowing Black Pill (GTA 6 Sunset Default)**
-  - Clean, text-free matte-black top-edge pill (`148 × 22px`, softly rounded) surrounded by a silky 60/120fps flowing border aura with zero interior bleed.
-  - Customize in Settings: **GTA 6 Sunset**, **Solid Custom Color**, or **Custom 3-Color Gradient**, plus **Glow Intensity / Bloom**, **Flow Speed** (`Slow` / `Normal` / `Fast` / `Static`), and **Glow On/Off**.
-  - Your chosen glow color stays consistent across hover, compact, dual-split, expanded cards, and popup states—and dynamically tints hover accents across buttons and top-bar icons.
-
-- **Three Selectable Glassmorphism Themes**
-  - **Liquid Glass (Gray-Dark)** — Default smoky frosted glass with specular inner rim.
-  - **Frosted White** — Crisp milk-white light glass with dark charcoal text.
-  - **Obsidian Black** — Deep matte OLED black with razor-thin silver edge highlight.
-
-- **Native Windows 11 Integration**
-  - **Now Playing (SMTC):** Works with Spotify, Brave, Chrome, YouTube, VLC, and more. Shows album art, track info, animated gradient waveform, live Core Audio peak **Visualizer**, synced **Lyrics** toggle (`lrclib.net`), interactive scrub bar, and play/pause/skip controls.
-  - **Volume & Brightness HUD:** Sleek glassy slider pills synced to Windows Core Audio (`IAudioEndpointVolume`) and WMI laptop brightness.
-  - **Battery, Charging & Bluetooth Popups:** Live charging ring via `GetSystemPowerStatus` and Bluetooth device connect/disconnect banners via WinRT.
-  - **Notifications Mirror:** Mirrors incoming Windows toast notifications via `UserNotificationListener` with dismiss and quick reply copy.
-  - **Mic & Camera Privacy Dots:** Glowing orange (Mic) and green (Camera) indicators driven by Windows `ConsentStore` Registry checks.
-  - **True Click-Through & Fullscreen Auto-Hide:** Dynamic Win32 cursor hit-testing (`WS_EX_TRANSPARENT`) keeps transparent areas click-through; hides automatically during fullscreen games and videos.
-  - **System Tray First:** Launches to the tray with single-instance protection, Windows auto-start, theme switching, and quick actions.
-
-- **Productivity & Utilities**
-  - **Dual Drop-Zone (Quick Share & File Shelf):** Drag files onto the Island to split into **Quick Share** (offline SVG QR code served over a temporary LAN HTTP server + Windows Share) and **File Shelf** (temporary stash with native drag-out).
-  - **Split Dual-Activity Pills:** Displays two activities side-by-side (e.g., Now Playing + Pomodoro countdown ring).
-  - **Smart Browser-Tab Avoidance:** Configurable **Razor-Line Peek Mode** (`Auto` / `Always` / `Off`), **Hold `Alt` Dodge** (Ghost Pass-Through or Slide 180px), and **`Ctrl` + Drag** horizontal repositioning.
-  - **Pomodoro Focus Timer:** Built-in focus/break sessions with circular `<progress>` ring.
-  - **Live System Monitor:** Real-time CPU%, RAM% (with GB used), GPU%, and live Network Down/Up throughput (`Win32_PerfFormattedData_Tcpip_NetworkInterface`).
-  - **Global Clipboard History & Screenshot Grabber:** Captures text, links, and `Win+Shift+S` screenshots with pinning and auto-masking for sensitive entries.
-  - **Quick Scratchpad:** Auto-saved local Markdown/text sticky note.
-  - **Screen Eyedropper & Quick Math Bar:** Click anywhere on screen to copy `#RRGGBB`, or evaluate quick expressions (`18% of 4500`, `128*16`, `sqrt(144)`).
-  - **Quick Command Bar (`Alt + Space`):** Mute Mic, Snip Screen, Next Theme, Dim Screen, Pin/Unpin Island, Lock PC, and Sleep.
-
-- **Settings Panel**
-  - Frameless glass settings window with 3-card theme switcher, opacity & blur sliders, Idle Glow customizer with live preview, tab-avoidance & monitor positioning controls, module toggles, Pomodoro defaults, and popup preview buttons.
+</div>
 
 ---
 
-## Tech Stack
+## Highlights
 
-- **Backend:** Rust, Tauri v2, `windows` crate (Win32 & WinRT), `window-vibrancy`, `drag`, `image`, `base64`, `serde`
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Framer Motion, Lucide React
+| Feature | What it does |
+| :--- | :--- |
+| **12 Animated Themes** | Liquid Glass, Frosted White, Obsidian Black, **Dr. Doom**, **Night Sky** (meteors), **Minecraft** (Creeper), **Hollow Knight**, **Pac-Man & Blinky** (multi-Pac-Man parade!), **Campfire Night**, **Spider-Man**, **Iron Man (Mark 85)**, and **Naruto (Shippuden)** — with smooth 60fps hero sprites and character-matched rim glows. |
+| **Persistent Music & Playlists** | Scans subfolders inside `%USERPROFILE%\Music` as playlists with track sidebar, shuffle, repeat, Stop button, and nonstop background playback across tab switches and pill collapses. |
+| **Scroll-Wheel Volume & Brightness** | Hover over the pill and scroll up/down for **volume** (`±4%`), or hold **`Shift` + scroll** for **brightness** (`±5%`) with a clean, minimal frosted HUD pill. |
+| **SMTC Media & Adaptive Glow** | Controls Spotify, VLC, Windows Media Player, Brave, Chrome, and Edge — with optional **Pinned Media Player**, live Core Audio **Visualizer**, synced **Lyrics**, and album-art adaptive colors (whitelisted to dedicated players). |
+| **3-Zone Drag & Drop** | Drag any file onto the Island for **Quick Share** (local Wi-Fi QR + Windows Share), **File Shelf** (park & drag out), or **Extension Converter** (video-to-audio, audio, image, doc) with a **draggable output shelf**. |
+| **Focus Timer & Ambient Mixer** | Built-in Pomodoro ring plus a zero-file procedural Web Audio mixer (**Rain**, **Focus Noise**, **Campfire**) that runs with ~0 MB extra RAM. |
+| **Productivity Suite** | Live System Monitor (`CPU / RAM / GPU / Net`), Clipboard History & `Win+Shift+S` screenshots, auto-saved Scratchpad, tactile Keypad Calculator, and customizable `.exe`/`.lnk` **Command Bar** (`Alt+Space` or rebindable). |
+| **Smart & Unobtrusive** | True click-through (`WS_EX_TRANSPARENT`), fullscreen auto-hide, **zero duplicate Windows toast popups**, `Alt`-dodge, `Ctrl+Drag` reposition, and silent Windows startup autostart. |
+| **One-Click Auto-Updater** | Checks GitHub Releases in the background and shows a direct **Update Now** prompt right inside the Island when a new version ships. |
 
 ---
 
-## Prerequisites
+## Install (Windows 11)
 
-- **Windows 11** (WebView2 Runtime pre-installed)
-- **Node.js** 18+ and **npm**
-- **Rust** (stable toolchain) with **Visual Studio 2022 Build Tools** (Desktop development with C++)
+1. Download **both** files from the [latest release](https://github.com/ScreeperX2/Aero-Island/releases/latest):
+   - `Aero.Island.exe` (or `Aero Island.exe`)
+   - `WebView2Loader.dll`
+2. Place **both** files inside the same folder.
+3. Run `Aero Island.exe`. *(It launches silently into the system tray and registers to start with Windows automatically.)*
 
 ---
 
 ## Local Development & Build
 
 ```powershell
-# 1. Install frontend dependencies
+# Install dependencies
 npm install
 
-# 2. Run in development mode (with hot reload)
+# Run in dev mode
 npm run tauri dev
 
-# 3. Build optimized production executable / installers
+# Build production release
 npm run tauri build
 ```
 
-> **Note:** On unpackaged desktop builds, Windows may restrict `UserNotificationListener` access until notification access is enabled or the app is packaged with an app identity. Windows Firewall may also prompt once when using **Quick Share (LAN QR)**.
+**Tech Stack:** Rust · Tauri v2 · Win32 / WinRT (`windows` crate) · React 19 · TypeScript · Vite · Tailwind CSS v4 · Framer Motion · Lucide Icons
 
 ---
 
-## Support / Donations
+## Contributing & License
 
-If AeroIsland makes your desktop feel smoother, consider supporting development:
+Pull requests, theme ideas, and bug reports are always welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- **Ko-fi:** *Added Not Yet*
-- **UPI:** *Added Not Yet*
-
----
-
-## Contributing
-
-Contributions, bug reports, and feature ideas are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for quick guidelines.
-
----
-
-## License
-
-Licensed under the [MIT License](LICENSE) © 2026 **Screeper**.
+Released under the [MIT License](LICENSE) © 2026 **Screeper**.

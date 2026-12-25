@@ -12,6 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.4.0] - 2026-12-25
+
+### Added
+- **New Official App Logo & Icons:** Updated AeroIsland's icon across the app window, system tray, executable (`icon.ico`), and GitHub repository (`docs/assets/logo.png`).
+- **Professional GitHub README & Animated Showcase:** Added centered brand header, download/version badges, animated vector showcase (`docs/assets/aeroisland-hero-demo.svg`), and clean feature matrix.
+
+### Changed
+- **Refined Glass Glow & Minimal Hover Strip:** Toned down thick double borders into a razor-thin `1px` specular rim and softer ambient halo; removed noisy circular borders around every quick-bar icon.
+- **Redesigned Volume & Brightness HUD:** Replaced the heavy glowing slider popup with a sleek, minimal iOS-style frosted pill (`.aero-hud-pill`) featuring a crisp `5px` click-to-seek progress bar.
+
+### Removed
+- **Duplicate Floating Notification Popups:** Stopped popping up duplicate toast banners underneath the pill since Windows already shows native notifications in the bottom-right corner. Notifications remain quietly accessible inside the Notifications tab.
+
 ## [2.3.0] - 2026-12-23
 
 ### Added

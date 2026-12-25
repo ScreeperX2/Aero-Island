@@ -421,6 +421,41 @@ body,
   transform: scale(0.95);
 }
 
+/* Minimal borderless quick icon button for hover strip (no noisy circle soup!) */
+.aero-quick-icon {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.aero-quick-icon:hover {
+  background: color-mix(in srgb, var(--aero-accent) 22%, rgba(255, 255, 255, 0.08));
+  color: var(--text-primary);
+}
+
+.aero-quick-icon:active {
+  transform: scale(0.92);
+}
+
+/* Clean iOS-style frosted HUD pill for Volume / Brightness / Battery (no heavy double rim!) */
+.aero-hud-pill {
+  background-color: rgba(14, 16, 20, 0.84);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 100%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+}
+
+[data-theme="frosted-white"] .aero-hud-pill {
+  background-color: rgba(244, 246, 250, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: #18181b;
+}
+
 /* Top-bar icon tab with crisp hover tinted to user's chosen glow palette */
 .aero-icon-tab {
   background-color: transparent;
@@ -621,27 +656,27 @@ input[type="range"].aero-slider:focus-visible {
   will-change: background-position;
 }
 
-/* Soft blurred outer aura halo matching the reference Hover Me! glow (stays strictly outside the card) */
+/* Soft refined ambient halo (never harsh neon wash!) */
 .aero-glow-frame::before {
   inset: -4px;
   border-radius: calc(var(--glow-radius, 12px) + 4px);
-  filter: blur(calc(9px * var(--glow-intensity)));
-  opacity: min(1, calc(0.82 * var(--glow-intensity)));
+  filter: blur(calc(11px * var(--glow-intensity)));
+  opacity: min(0.68, calc(0.46 * var(--glow-intensity)));
   z-index: -2;
   /* Cut out the interior so the aura NEVER washes behind translucent glass! */
-  padding: 6px;
+  padding: 5px;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
 
-/* Crisp anti-aliased 1.5px glowing border rim directly hugging the corners (interior masked out!) */
+/* Razor-thin anti-aliased 1px specular rim directly hugging the corners */
 .aero-glow-frame::after {
-  inset: -1px;
-  padding: 1.5px;
-  border-radius: calc(var(--glow-radius, 12px) + 1px);
-  opacity: 0.96;
+  inset: -0.5px;
+  padding: 1px;
+  border-radius: calc(var(--glow-radius, 12px) + 0.5px);
+  opacity: 0.72;
   z-index: 2;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -674,19 +709,19 @@ input[type="range"].aero-slider:focus-visible {
   gap: 6px;
 }
 
-/* Lightweight single-layer feathered optical bloom (cuts GPU-process RAM massively vs 4x blur textures!) */
+/* Lightweight single-layer feathered optical bloom (restrained & classy) */
 .aero-bloom-layer {
   position: absolute;
-  inset: -7px;
-  border-radius: calc(var(--glow-radius, 12px) + 7px);
+  inset: -6px;
+  border-radius: calc(var(--glow-radius, 12px) + 6px);
   background-image: var(--glow-linear);
   background-size: 320% 320%;
   animation: aero-glow-slide var(--glow-duration, 9s) ease infinite;
   pointer-events: none;
   transform: translateZ(0);
   will-change: background-position;
-  filter: blur(calc(13px * var(--glow-intensity, 1)));
-  opacity: min(0.85, calc(0.62 * var(--glow-intensity, 1)));
+  filter: blur(calc(12px * var(--glow-intensity, 1)));
+  opacity: min(0.5, calc(0.34 * var(--glow-intensity, 1)));
   z-index: -2;
 }
 

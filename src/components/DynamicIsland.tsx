@@ -314,10 +314,6 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     : { duration: 0.14, ease: 'easeOut' as const };
 
   const glowClass = getGlowClassName(settings);
-  const idleGlowVars = useMemo(
-    () => getGlowCssVars(settings, 18, activeAdaptiveColors),
-    [settings, activeAdaptiveColors],
-  );
   const pillGlowVars = useMemo(
     () => getGlowCssVars(settings, 14, activeAdaptiveColors),
     [settings, activeAdaptiveColors],
@@ -546,12 +542,9 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
       );
       unlisteners.push(
         await safeListen<MirroredNotification>('notification-received', (notif) => {
+          // Silently store in the Notifications tab — NO duplicate floating toast popup!
+          // (Windows already displays native notifications in the bottom-right corner.)
           setNotifications((prev) => [notif, ...prev.slice(0, 14)]);
-          if (notif.isWhatsapp && settingsRef.current.modules.whatsappQuickReply) {
-            showTransient({ kind: 'whatsapp', notification: notif }, 9000);
-          } else if (settingsRef.current.modules.notifications) {
-            showTransient({ kind: 'notification', notification: notif }, 5200);
-          }
         }),
       );
       unlisteners.push(await safeListen<ShelfFile[]>('shelf-updated', setShelfFiles));
@@ -1748,42 +1741,53 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
               </div>
             )}
 
-            {/* TRANSIENT HUD POPUPS (Volume, Brightness, Battery, Bluetooth, Notification, WhatsApp Quick Reply) */}
+            {/* CLEAN FROSTED HUD POPUPS (Volume, Brightness, Battery, Bluetooth — no harsh double neon rim!) */}
             <AnimatePresence>
               {popup && (
                 <motion.div
                   ref={popupRef}
                   key={`popup-${popup.kind}`}
-                  initial={{ opacity: 0, y: -12, scale: 0.92 }}
+                  initial={{ opacity: 0, y: -10, scale: 0.94 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.92 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.94 }}
                   transition={spring}
-                  className={`aero-glass ${glowClass} pointer-events-auto rounded-[20px]`}
-                  style={idleGlowVars}
+                  className="aero-hud-pill pointer-events-auto rounded-full"
                 >
                   {popup.kind === 'volume' && (
-                    <div className="w-[330px] px-4 py-2.5 flex items-center gap-3">
-                      <button type="button" aria-label="Toggle mute" onClick={() => { api.toggleMute().then((v) => { setVolume(v); showTransient({ kind: 'volume', level: v.level, muted: v.muted }, 2400); }); }} className="cursor-pointer opacity-85 hover:opacity-100">
-                        {popup.muted || popup.level === 0 ? <VolumeX className="w-4.5 h-4.5 text-rose-400" /> : <Volume2 className="w-4.5 h-4.5" />}
+                    <div className="w-[272px] h-[42px] px-4 flex items-center gap-3">
+                      <button type="button" aria-label="Toggle mute" onClick={() => { api.toggleMute().then((v) => { setVolume(v); showTransient({ kind: 'volume', level: v.level, muted: v.muted }, 2100); }); }} className="cursor-pointer opacity-85 hover:opacity-100 shrink-0">
+                        {popup.muted || popup.level === 0 ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-white/90" />}
                       </button>
-                      <span className="text-[12.5px] font-medium whitespace-nowrap tabular-nums w-[82px]">
-                        {popup.muted ? 'Muted' : `Volume ${popup.level}%`}
-                      </span>
-                      <div className="flex-1">
-                        <GlassSlider label="Volume" min={0} max={100} value={popup.muted ? 0 : popup.level} onChange={(val) => { setVolume({ level: val, muted: val === 0 }); showTransient({ kind: 'volume', level: val, muted: val === 0 }, 2400); }} onCommit={(val) => api.setVolume(val).catch(() => {})} />
+                      <div className="flex-1 h-[5px] rounded-full overflow-hidden bg-white/15 cursor-pointer relative" onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pct = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                        setVolume({ level: pct, muted: pct === 0 });
+                        api.setVolume(pct).catch(() => {});
+                        showTransient({ kind: 'volume', level: pct, muted: pct === 0 }, 2100);
+                      }}>
+                        <div className="h-full rounded-full transition-all duration-75" style={{ width: `${popup.muted ? 0 : popup.level}%`, backgroundColor: popup.muted ? '#fb7185' : '#ffffff' }} />
                       </div>
+                      <span className="text-[12px] font-semibold tabular-nums w-8 text-right opacity-90">
+                        {popup.muted ? '0%' : `${popup.level}%`}
+                      </span>
                     </div>
                   )}
 
                   {popup.kind === 'brightness' && (
-                    <div className="w-[330px] px-4 py-2.5 flex items-center gap-3">
-                      <Sun className="w-4.5 h-4.5 text-amber-300 shrink-0" />
-                      <span className="text-[12.5px] font-medium whitespace-nowrap tabular-nums w-[92px]">
-                        Bright {popup.level}%
-                      </span>
-                      <div className="flex-1">
-                        <GlassSlider label="Brightness" min={0} max={100} value={popup.level} onChange={(val) => { setBrightness((prev) => ({ ...prev, level: val })); showTransient({ kind: 'brightness', level: val }, 2400); }} onCommit={(val) => api.setBrightness(val).catch(() => {})} />
+                    <div className="w-[272px] h-[42px] px-4 flex items-center gap-3">
+                      <Sun className="w-4 h-4 text-amber-300 shrink-0" />
+                      <div className="flex-1 h-[5px] rounded-full overflow-hidden bg-white/15 cursor-pointer" onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pct = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                        setBrightness((prev) => ({ ...prev, level: pct }));
+                        api.setBrightness(pct).catch(() => {});
+                        showTransient({ kind: 'brightness', level: pct }, 2100);
+                      }}>
+                        <div className="h-full rounded-full bg-amber-300 transition-all duration-75" style={{ width: `${popup.level}%` }} />
                       </div>
+                      <span className="text-[12px] font-semibold tabular-nums w-8 text-right opacity-90">
+                        {popup.level}%
+                      </span>
                     </div>
                   )}
 
@@ -1939,7 +1943,7 @@ const QuickIconBtn: React.FC<{ title: string; onClick: () => void; children: Rea
   onClick,
   children,
 }) => (
-  <button type="button" title={title} onClick={onClick} className="aero-glass-btn w-6.5 h-6.5 rounded-full grid place-items-center cursor-pointer shrink-0">
+  <button type="button" title={title} onClick={onClick} className="aero-quick-icon w-7 h-7 rounded-full grid place-items-center cursor-pointer shrink-0">
     {children}
   </button>
 );
