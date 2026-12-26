@@ -621,6 +621,7 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ settings, onUpda
             <ToggleSwitch id="tog-clickthrough" label="Click-Through Lock" description="Pass all mouse clicks through the pill itself" checked={settings.clickThrough} onChange={(v) => patch({ clickThrough: v })} />
             <ToggleSwitch id="tog-anim" label="Fluid Animations" description="iOS-style spring physics for morphing states" checked={settings.fluidAnimations} onChange={(v) => patch({ fluidAnimations: v })} />
             <ToggleSwitch id="tog-fs" label="Auto-Hide in Fullscreen" description="Hide smoothly during fullscreen games & videos" checked={settings.autoHideFullscreen} onChange={(v) => patch({ autoHideFullscreen: v })} />
+            <ToggleSwitch id="tog-eco" label="Low Power / Eco Mode" description="Pause idle glow & character animations for ~0% GPU" checked={settings.ecoMode} onChange={(v) => patch({ ecoMode: v })} />
             <ToggleSwitch id="tog-hotkey" label="Command Bar Hotkey" description="Open quick actions bar from anywhere" checked={settings.commandHotkeyEnabled} onChange={(v) => patch({ commandHotkeyEnabled: v })} />
             {settings.commandHotkeyEnabled && (
               <div className="py-2.5 flex items-center justify-between gap-2">

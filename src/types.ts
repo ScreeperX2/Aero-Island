@@ -73,6 +73,7 @@ export interface AppSettings {
   commandHotkeyEnabled: boolean;
   commandHotkey: string;
   preferredMediaApp: string;
+  ecoMode: boolean;
   customActions: CustomQuickAction[];
 }
 
@@ -132,6 +133,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   commandHotkeyEnabled: true,
   commandHotkey: 'Alt+Space',
   preferredMediaApp: '',
+  ecoMode: false,
   customActions: [],
 };
 

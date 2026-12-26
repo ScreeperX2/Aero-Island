@@ -126,9 +126,9 @@ pub fn start_system_monitor(app: AppHandle, state: Arc<MonitorControlState>) {
         loop {
             let active = state_fast.active.load(Ordering::Relaxed);
             thread::sleep(if active {
-                Duration::from_millis(1000)
+                Duration::from_millis(1200)
             } else {
-                Duration::from_millis(3000)
+                Duration::from_millis(5000)
             });
             if !active {
                 #[cfg(windows)]
@@ -173,7 +173,7 @@ pub fn start_system_monitor(app: AppHandle, state: Arc<MonitorControlState>) {
     thread::spawn(move || {
         loop {
             if !state.active.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(1200));
+                thread::sleep(Duration::from_millis(4000));
                 continue;
             }
             #[cfg(windows)]

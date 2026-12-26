@@ -444,9 +444,15 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     return () => window.clearInterval(id);
   }, [timerRunning, timerMode, settings.pomodoroMinutes, settings.breakMinutes]);
 
-  // Local smooth elapsed media timer while playing
+  // Sync eco / fullscreen paused flags to <html> so sprites & CSS animations pause cleanly
   useEffect(() => {
-    if (!media.isPlaying || !media.available) return;
+    document.documentElement.dataset.eco = settings.ecoMode ? 'true' : 'false';
+    document.documentElement.dataset.paused = fullscreenHidden ? 'true' : 'false';
+  }, [settings.ecoMode, fullscreenHidden]);
+
+  // Local smooth elapsed media timer — ONLY ticks while the expanded Media tab is actually visible!
+  useEffect(() => {
+    if (!media.isPlaying || !media.available || !expanded || activeTab !== 'media') return;
     const id = window.setInterval(() => {
       setMedia((prev) => {
         if (!prev.isPlaying) return prev;
@@ -458,7 +464,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
       });
     }, 500);
     return () => window.clearInterval(id);
-  }, [media.isPlaying, media.available]);
+  }, [media.isPlaying, media.available, expanded, activeTab]);
 
   const settingsRef = useRef(settings);
   const activeTabRef = useRef(activeTab);
@@ -628,12 +634,20 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     api.updateHitRegions(rects).catch(() => {});
   }, []);
 
+  // Event-driven hit-region sync (ZERO continuous 160ms polling when idle!)
   useEffect(() => {
     syncHitRegions();
-    const id = window.setInterval(syncHitRegions, 160);
+    const t1 = window.setTimeout(syncHitRegions, 80);
+    const t2 = window.setTimeout(syncHitRegions, 260);
+    const ro = new ResizeObserver(() => syncHitRegions());
+    for (const el of [primaryRef.current, secondaryRef.current, popupRef.current]) {
+      if (el) ro.observe(el);
+    }
     window.addEventListener('resize', syncHitRegions);
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      ro.disconnect();
       window.removeEventListener('resize', syncHitRegions);
     };
   }, [
@@ -648,6 +662,8 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
     dragHover,
     windowMaximized,
     slideSide,
+    settings.livingIdleMode,
+    settings.theme,
   ]);
 
   useEffect(() => {

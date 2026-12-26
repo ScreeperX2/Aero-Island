@@ -137,7 +137,7 @@ pub fn start_power_and_bluetooth_watchers(app: AppHandle) {
         }
         let mut known: HashSet<String> = get_connected_bluetooth_devices().into_iter().collect();
         loop {
-            thread::sleep(Duration::from_secs(4));
+            thread::sleep(Duration::from_secs(8));
             let current: HashSet<String> = get_connected_bluetooth_devices().into_iter().collect();
 
             for added in current.difference(&known) {

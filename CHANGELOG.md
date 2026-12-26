@@ -12,6 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.5.0] - 2026-12-26
+
+### Added
+- **Low Power / Eco Mode:** New toggle in Settings (`Window & Behavior`) to pause idle glow & character animations completely for near-0% CPU/GPU usage on battery.
+
+### Changed (Massive CPU / GPU / Fan-Noise Overhaul)
+- **Eliminated Continuous `background-position` GPU Repaints:** Replaced the non-composited `aero-glow-slide` animation behind `filter: blur(...)` with GPU-composited `opacity` breathing (`aero-glow-breathe`), stopping constant per-frame Gaussian blur recomputation in WebView2's GPU process.
+- **Throttled & Auto-Paused Sprite Loops:** Throttled `useSmoothPhase` in `ExtraThemeCharacters` from 60fps to ~18fps (~70% fewer React re-renders and GPU repaints) and auto-paused all sprites (`MiniDrDoom`, `MiniCreeper`, hero sprites) when hidden, fullscreen, or in Eco Mode.
+- **Event-Driven Hit-Region Sync:** Replaced the continuous `160ms` `getBoundingClientRect()` polling loop + IPC spam in `DynamicIsland.tsx` with `ResizeObserver` + one-shot delayed syncs on state changes.
+- **Paused Hidden Media Progress Timer:** The `500ms` local elapsed media ticker now runs only when the expanded Media tab is visible.
+- **Adaptive Rust Backend Watchers:** Cursor hit-testing now sleeps `110ms` when your mouse is far from the top edge (`24ms` near the top strip), with gentler intervals for fullscreen (`1200ms`), SMTC (`950ms` playing / `1800ms` idle), hotkeys (`75ms`), clipboard (`1200ms`), privacy registry (`3500ms`), Bluetooth (`8s`), and inactive system monitor (`4–5s`).
+
+### Fixed
+- **Quick Share (LAN QR) Download Server:** Fixed Windows/Winsock inheriting `nonblocking(true)` onto accepted client sockets (which caused blank/dropped responses on phones), added per-connection blocking threads, full HTTP header reading, `/favicon.ico` `204`, UTF-8 filename encoding, and fixed port range (`45721–45735`).
+
 ## [2.4.1] - 2026-12-26
 
 ### Fixed

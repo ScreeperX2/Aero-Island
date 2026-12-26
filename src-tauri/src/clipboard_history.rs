@@ -205,7 +205,7 @@ pub fn start_clipboard_watcher(app: AppHandle, state: Arc<Mutex<Vec<ClipboardEnt
         let mut last_seq = unsafe { GetClipboardSequenceNumber() };
 
         loop {
-            thread::sleep(Duration::from_millis(650));
+            thread::sleep(Duration::from_millis(1200));
             #[cfg(windows)]
             {
                 let seq = unsafe { GetClipboardSequenceNumber() };

@@ -181,6 +181,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub preferred_media_app: String,
     #[serde(default)]
+    pub eco_mode: bool,
+    #[serde(default)]
     pub custom_actions: Vec<CustomQuickAction>,
 }
 
@@ -218,6 +220,7 @@ impl Default for AppSettings {
             command_hotkey_enabled: true,
             command_hotkey: default_command_hotkey(),
             preferred_media_app: String::new(),
+            eco_mode: false,
             custom_actions: Vec::new(),
         }
     }

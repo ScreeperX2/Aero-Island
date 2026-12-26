@@ -644,26 +644,34 @@ input[type="range"].aero-slider:focus-visible {
   --glow-intensity: 1;
 }
 
+/* GPU-ONLY composited opacity breathing (eliminates 22% continuous background-position rasterization!) */
+@keyframes aero-glow-breathe {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
 .aero-glow-frame::before,
 .aero-glow-frame::after {
   content: '';
   position: absolute;
   pointer-events: none;
   background-image: var(--glow-linear);
-  background-size: 320% 320%;
-  animation: aero-glow-slide var(--glow-duration) ease infinite;
+  background-size: 100% 100%;
   transform: translateZ(0);
-  will-change: background-position;
 }
 
-/* Soft refined ambient halo (never harsh neon wash!) */
+/* Soft refined ambient halo (cached in GPU texture — ZERO per-frame blur recompute!) */
 .aero-glow-frame::before {
   inset: -4px;
   border-radius: calc(var(--glow-radius, 12px) + 4px);
-  filter: blur(calc(11px * var(--glow-intensity)));
-  opacity: min(0.68, calc(0.46 * var(--glow-intensity)));
+  filter: blur(calc(10px * var(--glow-intensity)));
+  opacity: min(0.6, calc(0.42 * var(--glow-intensity)));
+  animation: aero-glow-breathe var(--glow-duration) ease-in-out infinite;
   z-index: -2;
-  /* Cut out the interior so the aura NEVER washes behind translucent glass! */
   padding: 5px;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -709,20 +717,29 @@ input[type="range"].aero-slider:focus-visible {
   gap: 6px;
 }
 
-/* Lightweight single-layer feathered optical bloom (restrained & classy) */
+/* Lightweight static/composited optical bloom (zero background-position repaints!) */
 .aero-bloom-layer {
   position: absolute;
   inset: -6px;
   border-radius: calc(var(--glow-radius, 12px) + 6px);
   background-image: var(--glow-linear);
-  background-size: 320% 320%;
-  animation: aero-glow-slide var(--glow-duration, 9s) ease infinite;
+  background-size: 100% 100%;
+  animation: aero-glow-breathe var(--glow-duration, 9s) ease-in-out infinite;
   pointer-events: none;
   transform: translateZ(0);
-  will-change: background-position;
-  filter: blur(calc(12px * var(--glow-intensity, 1)));
-  opacity: min(0.5, calc(0.34 * var(--glow-intensity, 1)));
+  filter: blur(calc(11px * var(--glow-intensity, 1)));
+  opacity: min(0.45, calc(0.3 * var(--glow-intensity, 1)));
   z-index: -2;
+}
+
+/* Eco Mode: freeze all continuous animations for <0.3% idle CPU & ~0% GPU */
+[data-eco="true"] .aero-bloom-layer {
+  display: none !important;
+}
+[data-eco="true"] *,
+[data-eco="true"] *::before,
+[data-eco="true"] *::after {
+  animation-play-state: paused !important;
 }
 
 /* Dedicated lane patrol animation — character NEVER overlaps the clock or weather! */

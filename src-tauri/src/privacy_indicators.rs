@@ -179,7 +179,7 @@ pub fn start_privacy_watcher(app: AppHandle) {
         let mut last = get_privacy_state();
         let _ = app.emit("privacy-changed", &last);
         loop {
-            thread::sleep(Duration::from_millis(1200));
+            thread::sleep(Duration::from_millis(3500));
             let current = get_privacy_state();
             if current != last {
                 last = current.clone();

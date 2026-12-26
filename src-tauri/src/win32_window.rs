@@ -303,13 +303,15 @@ pub fn start_cursor_and_fullscreen_watchers(
     app: AppHandle,
     state: Arc<OverlayInteractionState>,
 ) {
-    // High-responsiveness cursor hit-test thread (click-through outside pill rects)
+    // Adaptive cursor hit-test thread (click-through outside pill rects)
+    // Sleeps 110ms when cursor is far below top strip (~9Hz), 24ms near top edge (~40Hz) — huge CPU savings!
     let app_cursor = app.clone();
     let state_cursor = state.clone();
     thread::spawn(move || {
         let mut last_ignore = true;
+        let mut sleep_ms = 80u64;
         loop {
-            thread::sleep(Duration::from_millis(16)); // ~60Hz hit-testing, <0.1% CPU
+            thread::sleep(Duration::from_millis(sleep_ms));
             let Some(win) = app_cursor.get_webview_window("main") else {
                 continue;
             };
@@ -324,6 +326,7 @@ pub fn start_cursor_and_fullscreen_watchers(
                     apply_click_through_style(&win, true);
                     last_ignore = true;
                 }
+                sleep_ms = 140;
                 continue;
             }
 
@@ -332,6 +335,7 @@ pub fn start_cursor_and_fullscreen_watchers(
                     apply_click_through_style(&win, false);
                     last_ignore = false;
                 }
+                sleep_ms = 40;
                 continue;
             }
 
@@ -340,9 +344,16 @@ pub fn start_cursor_and_fullscreen_watchers(
                 let mut pt = POINT::default();
                 let mut inside = false;
                 if unsafe { GetCursorPos(&mut pt).is_ok() } {
+                    // Fast path: if cursor is well below top edge, stay in low-power sleep
+                    if pt.y > 600 && last_ignore {
+                        sleep_ms = 110;
+                        continue;
+                    }
                     if let (Ok(win_pos), Ok(scale)) = (win.outer_position(), win.scale_factor()) {
                         let lx = (pt.x - win_pos.x) as f64 / scale;
                         let ly = (pt.y - win_pos.y) as f64 / scale;
+                        let near_top = ly >= -20.0 && ly <= 160.0;
+                        sleep_ms = if near_top || !last_ignore { 24 } else { 110 };
                         if let Ok(rects) = state_cursor.hit_rects.lock() {
                             for r in rects.iter() {
                                 let pad = 8.0; // generous edge cushion for smooth hover entry
@@ -367,11 +378,11 @@ pub fn start_cursor_and_fullscreen_watchers(
         }
     });
 
-    // Fullscreen detection watcher (~2Hz)
+    // Fullscreen detection watcher (~0.8Hz)
     thread::spawn(move || {
         let mut last_fs = false;
         loop {
-            thread::sleep(Duration::from_millis(500));
+            thread::sleep(Duration::from_millis(1200));
             let Some(win) = app.get_webview_window("main") else {
                 continue;
             };

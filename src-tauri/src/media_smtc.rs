@@ -383,7 +383,8 @@ pub fn start_media_watcher(app: AppHandle) {
                     last_state = current;
                 }
             }
-            thread::sleep(Duration::from_millis(650));
+            let sleep_ms = if last_state.is_playing { 950 } else { 1800 };
+            thread::sleep(Duration::from_millis(sleep_ms));
         }
     });
 }

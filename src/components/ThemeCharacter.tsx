@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 
 /** Hook cycling walk frames 0..4 smoothly at ~7fps (zero CSS image decoding overhead) */
-function useWalkFrame(active = true, count = 5, intervalMs = 140): number {
+function useWalkFrame(active = true, count = 5, intervalMs = 165): number {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (!active) return;
     const id = window.setInterval(() => {
+      const root = document.documentElement;
+      if (document.hidden || root.dataset.eco === 'true' || root.dataset.paused === 'true') return;
       setFrame((f) => (f + 1) % count);
     }, intervalMs);
     return () => window.clearInterval(id);

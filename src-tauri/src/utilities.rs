@@ -245,7 +245,7 @@ pub fn start_audio_visualizer_and_hotkeys(app: AppHandle, state: Arc<UtilityStat
         let mut max_tick = 0u32;
 
         loop {
-            thread::sleep(Duration::from_millis(36));
+            thread::sleep(Duration::from_millis(75));
             #[cfg(windows)]
             unsafe {
                 let alt_down = (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0;
