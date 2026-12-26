@@ -124,10 +124,8 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           const wave = playing ? 0.52 + 0.48 * Math.sin(tick * 0.48 + i * 0.7) : 0.22;
           const scale = Math.max(0.14, Math.min(1, energy * env * wave));
           const t = i / (barCount - 1);
-          const color =
-            t < 0.5
-              ? `color-mix(in srgb, #38bdf8 ${Math.round((1 - t * 2) * 100)}%, #a78bfa)`
-              : `color-mix(in srgb, #a78bfa ${Math.round((1 - (t - 0.5) * 2) * 100)}%, #fb7185)`;
+          const mixPct = Math.round(55 + Math.sin(t * Math.PI) * 42);
+          const color = `color-mix(in srgb, var(--aero-accent) ${mixPct}%, #ffffff)`;
           return (
             <span
               key={i}

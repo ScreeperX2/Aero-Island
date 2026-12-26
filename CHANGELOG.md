@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows auto-updater integration via GitHub Releases
 - Optional MSI/NSIS signed installer releases
 
+## [2.4.1] - 2026-12-26
+
+### Fixed
+- **Theme-Synced Media Icon, Waveform & Visualizer:** Replaced the hardcoded purple/pink disc gradient and pink/blue waveform & visualizer bars with dynamic `var(--aero-accent)` gradients so they always match your active theme.
+- **Real Song Title Instead of `AeroIsland / msedgewebview2.exe`:** Detected AeroIsland's own WebView2 SMTC session when playing local Playlists and routed the compact pill, split pill, and expanded Media tab directly to the real track name, playlist folder name, scrub bar, and play/pause/next/prev controls (and stripped raw `.exe` fallback labels).
+
 ## [2.4.0] - 2026-12-25
 
 ### Added

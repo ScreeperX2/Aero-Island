@@ -16,20 +16,13 @@ const SPECTRUM_HEIGHTS = [
 ];
 
 function barColor(index: number, total: number, gradient: boolean): string {
-  if (!gradient) return 'currentColor';
+  if (!gradient) return 'var(--aero-accent)';
   const t = index / Math.max(1, total - 1);
-  if (t < 0.33) {
-    // Soft blue -> purple
-    return `color-mix(in srgb, #60a5fa ${Math.round((1 - t * 3) * 100)}%, #c084fc)`;
-  }
-  if (t < 0.66) {
-    // Purple -> coral/pink
-    const u = (t - 0.33) / 0.33;
-    return `color-mix(in srgb, #c084fc ${Math.round((1 - u) * 100)}%, #fb7185)`;
-  }
-  // Pink -> cyan
-  const u = (t - 0.66) / 0.34;
-  return `color-mix(in srgb, #fb7185 ${Math.round((1 - u) * 100)}%, #38bdf8)`;
+  // Smooth monochromatic/luminous sweep synced 100% to the active theme's accent color!
+  const mixPct = Math.round(52 + Math.sin(t * Math.PI) * 44);
+  return t < 0.5
+    ? `color-mix(in srgb, var(--aero-accent) ${mixPct}%, #ffffff)`
+    : `color-mix(in srgb, var(--aero-accent) ${mixPct}%, rgba(255,255,255,0.65))`;
 }
 
 export const Waveform: React.FC<WaveformProps> = ({

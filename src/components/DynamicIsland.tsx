@@ -712,7 +712,37 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
       (settings.razorLineMode === 'auto' && windowMaximized));
 
   const displayPosMs = scrubOverrideMs ?? media.positionMs;
-  const remainingMs = Math.max(0, media.durationMs - displayPosMs);
+
+  // When playing local Playlists, WebView2 registers itself in SMTC as "AeroIsland / msedgewebview2.exe" —
+  // always show the REAL playlist track name & folder instead!
+  const isSelfSmtc =
+    media.title.trim().toLowerCase() === 'aeroisland' ||
+    media.appId.toLowerCase().includes('msedgewebview2') ||
+    media.artist.toLowerCase().includes('msedgewebview2');
+  const useLocalPlaylist = Boolean(playlistPlayer.currentTrack) && (playlistPlaying || isSelfSmtc || !media.available);
+  const shownAvailable = useLocalPlaylist || (media.available && !isSelfSmtc);
+  const shownPlaying = useLocalPlaylist ? playlistPlayer.isPlaying : media.isPlaying && !isSelfSmtc;
+  const shownTitle = useLocalPlaylist
+    ? playlistPlayer.currentTrack?.name || 'Playlist Track'
+    : shownAvailable
+      ? media.title || 'Unknown Track'
+      : 'Nothing Playing';
+  const cleanAppLabel = (raw: string) =>
+    raw && !raw.toLowerCase().includes('.exe') && !raw.toLowerCase().includes('msedgewebview2') ? raw : '';
+  const shownSubtitle = useLocalPlaylist
+    ? playlistPlayer.activePlaylist?.name || 'Local Playlist'
+    : shownAvailable
+      ? cleanAppLabel(media.artist) || cleanAppLabel(media.appId) || 'Now Playing'
+      : 'Play music in Spotify, YouTube, or VLC';
+  const shownPosMs = useLocalPlaylist
+    ? scrubOverrideMs ?? Math.round(playlistPlayer.currentTime * 1000)
+    : displayPosMs;
+  const shownDurMs = useLocalPlaylist
+    ? Math.max(1000, Math.round(playlistPlayer.duration * 1000))
+    : Math.max(1000, media.durationMs || 1000);
+  const shownRemainingMs = Math.max(0, shownDurMs - shownPosMs);
+  const themeDiscBg =
+    'linear-gradient(135deg, color-mix(in srgb, var(--aero-accent) 95%, #000000 18%), color-mix(in srgb, var(--aero-accent) 62%, #ffffff 28%))';
 
   const openCard = (tab: ActiveTab) => {
     setPopup(null);
@@ -911,14 +941,14 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                       className={`aero-glass ${glowClass} pointer-events-auto cursor-pointer flex items-center gap-2.5 px-2.5 h-[42px] rounded-[14px]`}
                       style={pillGlowVars}
                     >
-                      {media.artworkDataUrl ? (
+                      {media.artworkDataUrl && !useLocalPlaylist ? (
                         <img src={media.artworkDataUrl} alt="Album art" className="w-7 h-7 rounded-[9px] object-cover shadow-sm" />
                       ) : (
-                        <div className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 grid place-items-center">
+                        <div className="w-7 h-7 rounded-[9px] grid place-items-center" style={{ background: themeDiscBg }}>
                           <Disc3 className="w-4 h-4 text-white" />
                         </div>
                       )}
-                      <Waveform playing={media.isPlaying} compact barCount={8} />
+                      <Waveform playing={shownPlaying} compact barCount={8} />
                     </motion.div>
 
                     <motion.div
@@ -1084,17 +1114,15 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                   >
                     {hasActiveMedia ? (
                       <>
-                        {media.artworkDataUrl ? (
+                        {media.artworkDataUrl && !useLocalPlaylist ? (
                           <img src={media.artworkDataUrl} alt="" className="w-5.5 h-5.5 rounded-md object-cover shrink-0" />
                         ) : (
-                          <div className="w-5.5 h-5.5 rounded-md bg-gradient-to-br from-indigo-500 to-pink-500 grid place-items-center shrink-0">
+                          <div className="w-5.5 h-5.5 rounded-md grid place-items-center shrink-0" style={{ background: themeDiscBg }}>
                             <Music className="w-3 h-3 text-white" />
                           </div>
                         )}
-                        <span className="text-[12.5px] font-medium max-w-[115px] truncate">
-                          {playlistPlaying && !smtcPlaying
-                            ? playlistPlayer.currentTrack?.name || 'Playlist'
-                            : media.title || 'Now Playing'}
+                        <span className="text-[12.5px] font-medium max-w-[125px] truncate">
+                          {shownTitle}
                         </span>
                         <Waveform playing={anyMusicPlaying} compact barCount={5} />
                         <PrivacyDots />
@@ -1341,7 +1369,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                             className="flex flex-col gap-3"
                           >
                             <div className="flex items-center gap-3.5">
-                              {media.artworkDataUrl ? (
+                              {media.artworkDataUrl && !useLocalPlaylist ? (
                                 <img
                                   src={media.artworkDataUrl}
                                   alt="Album artwork"
@@ -1349,20 +1377,24 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                                   style={{ border: '1px solid var(--glass-border)' }}
                                 />
                               ) : (
-                                <div className="w-[66px] h-[66px] rounded-[16px] bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 grid place-items-center shadow-lg shrink-0">
-                                  <Disc3 className="w-8 h-8 text-white/90" />
+                                <div
+                                  className="w-[66px] h-[66px] rounded-[16px] grid place-items-center shadow-lg shrink-0"
+                                  style={{
+                                    background: themeDiscBg,
+                                    border: '1px solid color-mix(in srgb, var(--aero-accent) 45%, rgba(255,255,255,0.22))',
+                                  }}
+                                >
+                                  <Disc3 className="w-8 h-8 text-white/95" />
                                 </div>
                               )}
                               <div className="min-w-0 flex-1 flex flex-col gap-1.5">
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0">
                                     <div className="text-[15px] font-semibold leading-tight truncate">
-                                      {media.available ? media.title || 'Unknown Track' : 'Nothing Playing'}
+                                      {shownTitle}
                                     </div>
                                     <div className="text-[12px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                                      {media.available
-                                        ? media.artist || media.appId || 'Windows Media'
-                                        : 'Play music in Spotify, YouTube, or VLC'}
+                                      {shownSubtitle}
                                     </div>
                                   </div>
                                   <div
@@ -1376,7 +1408,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                                         onClick={() => setMediaView(m)}
                                         className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold capitalize cursor-pointer transition-colors"
                                         style={{
-                                          background: mediaView === m ? 'var(--surface-hover)' : 'transparent',
+                                          background: mediaView === m ? 'color-mix(in srgb, var(--aero-accent) 28%, var(--surface-hover))' : 'transparent',
                                           color: mediaView === m ? 'var(--text-primary)' : 'var(--text-muted)',
                                         }}
                                       >
@@ -1387,9 +1419,13 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                                 </div>
 
                                 {mediaView === 'waveform' ? (
-                                  <Waveform playing={media.isPlaying} gradient barCount={22} className="justify-start" />
+                                  <Waveform playing={shownPlaying} gradient barCount={22} className="justify-start" />
                                 ) : (
-                                  <AudioVisualizer playing={media.isPlaying} mode={mediaView} media={media} />
+                                  <AudioVisualizer
+                                    playing={shownPlaying}
+                                    mode={mediaView}
+                                    media={useLocalPlaylist ? { ...media, title: shownTitle, artist: shownSubtitle, positionMs: shownPosMs, durationMs: shownDurMs } : media}
+                                  />
                                 )}
                               </div>
                             </div>
@@ -1398,20 +1434,22 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                               <GlassSlider
                                 label="Playback position"
                                 min={0}
-                                max={Math.max(1000, media.durationMs || 1000)}
-                                value={displayPosMs}
+                                max={shownDurMs}
+                                value={shownPosMs}
                                 onChange={(val) => setScrubOverrideMs(val)}
                                 onCommit={(val) => {
                                   setScrubOverrideMs(null);
-                                  if (media.canSeek) {
+                                  if (useLocalPlaylist) {
+                                    playlistPlayer.seek(val / 1000);
+                                  } else if (media.canSeek) {
                                     api.mediaSeek(Math.round(val)).catch(() => {});
                                     setMedia((prev) => ({ ...prev, positionMs: Math.round(val) }));
                                   }
                                 }}
                               />
                               <div className="flex items-center justify-between text-[11px] tabular-nums -mt-1" style={{ color: 'var(--text-muted)' }}>
-                                <span>{formatDuration(displayPosMs)}</span>
-                                <span>-{formatDuration(remainingMs)}</span>
+                                <span>{formatDuration(shownPosMs)}</span>
+                                <span>-{formatDuration(shownRemainingMs)}</span>
                               </div>
                             </div>
 
@@ -1419,17 +1457,24 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                               <button
                                 type="button"
                                 aria-label="Previous track"
-                                onClick={() => api.mediaPrevious().catch(() => {})}
+                                onClick={() => {
+                                  if (useLocalPlaylist) playlistPlayer.stepTrack(-1);
+                                  else api.mediaPrevious().catch(() => {});
+                                }}
                                 className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
                               >
                                 <SkipBack className="w-4.5 h-4.5" fill="currentColor" />
                               </button>
                               <button
                                 type="button"
-                                aria-label={media.isPlaying ? 'Pause' : 'Play'}
+                                aria-label={shownPlaying ? 'Pause' : 'Play'}
                                 onClick={() => {
-                                  api.mediaTogglePlayPause().catch(() => {});
-                                  setMedia((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+                                  if (useLocalPlaylist) {
+                                    playlistPlayer.togglePlay();
+                                  } else {
+                                    api.mediaTogglePlayPause().catch(() => {});
+                                    setMedia((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+                                  }
                                 }}
                                 className="w-11 h-11 rounded-full grid place-items-center cursor-pointer transition-transform active:scale-95 shadow-lg"
                                 style={{
@@ -1437,12 +1482,15 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({ settings, onUpdate
                                   color: settings.theme === 'frosted-white' ? '#ffffff' : '#09090b',
                                 }}
                               >
-                                {media.isPlaying ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
+                                {shownPlaying ? <Pause className="w-5 h-5" fill="currentColor" /> : <Play className="w-5 h-5 ml-0.5" fill="currentColor" />}
                               </button>
                               <button
                                 type="button"
                                 aria-label="Next track"
-                                onClick={() => api.mediaNext().catch(() => {})}
+                                onClick={() => {
+                                  if (useLocalPlaylist) playlistPlayer.stepTrack(1);
+                                  else api.mediaNext().catch(() => {});
+                                }}
                                 className="aero-glass-btn w-9 h-9 rounded-full grid place-items-center cursor-pointer"
                               >
                                 <SkipForward className="w-4.5 h-4.5" fill="currentColor" />
